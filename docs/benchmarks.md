@@ -60,3 +60,19 @@ persistent setup needs an S3-compatible or GCS bucket. The documented source
 build also needs tools unavailable on the measurement host, including
 `protoc` and `pnpm`. No build or runtime timing is claimed for it. See the
 [pinned upstream instructions](https://github.com/tobi/walgit/blob/80e9a20b29e29aefd16a4dae6f8e274cce85cca5/README.md#running-it).
+
+## Local measurements
+
+These are local development numbers. The Phase 1b published benchmark remains
+open. All cells below are medians in milliseconds for the same run on an Apple
+M2 Max (12 logical CPUs, 32 GiB RAM), local disk, Darwin 25.6.0 arm64, Apple Git
+2.54.0. Cambium and Enroute used debug builds. The measurement finished on
+2026-11-19T16:13:38 UTC at Cambium commit `d1612e2d8555`,
+with pinned Enroute `0.3.0-cambium.2`, nine measured runs per server and one
+warmup per server. Background activity and filesystem caches were uncontrolled.
+
+| Server | Branch (ms) | Write (ms) | Clone (ms) |
+| --- | ---: | ---: | ---: |
+| Cambium over Enroute | 28.80 | 106.22 | 120.56 |
+| Enroute alone | 95.95 | 110.19 | 131.22 |
+| Stock Git daemon | 90.06 | 104.56 | 90.66 |
