@@ -72,12 +72,12 @@ These are local development numbers. The Phase 1b published benchmark remains
 open. All cells below are medians in milliseconds for the same run on an Apple
 M2 Max (12 logical CPUs, 32 GiB RAM), local disk, Darwin 25.6.0 arm64, Apple Git
 2.54.0. Cambium and Enroute used debug builds. The measurement finished on
-2026-11-19T16:13:38 UTC at Cambium commit `d1612e2d8555`,
+2026-11-19T16:20:28 UTC at Cambium commit `db497ea80d6b`,
 with pinned Enroute `0.3.0-cambium.2`, nine measured runs per server and one
 warmup per server. Background activity and filesystem caches were uncontrolled.
 
 | Server | Branch (ms) | Write (ms) | Clone (ms) |
 | --- | ---: | ---: | ---: |
-| Cambium over Enroute | 28.80 | 106.22 | 120.56 |
-| Enroute alone | 95.95 | 110.19 | 131.22 |
-| Stock Git daemon | 90.06 | 104.56 | 90.66 |
+| Cambium over Enroute | 17.56 | 118.73 | 119.13 |
+| Enroute alone | 75.32 | 82.89 | 101.51 |
+| Stock Git daemon | 94.10 | 102.39 | 151.60 |
