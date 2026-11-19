@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import platform
+import signal
 import socket
 import statistics
 import subprocess
@@ -19,7 +20,8 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, TypeVar
+from types import FrameType
+from typing import Any, NoReturn, TypeVar
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED_BYTES = hashlib.shake_256(b"cambium-benchmark-seed-v1").digest(65536)
@@ -120,7 +122,8 @@ def start_enroute(
         service(root, binary, "--config", config.as_uri(), "serve", env=variables)
     )
     ready(process, grpc)
-    run(root, binary, "repo", "list", "--api", f"http://127.0.0.1:{grpc}", "--json")
+    if not hook:
+        run(root, binary, "repo", "list", "--api", f"http://127.0.0.1:{grpc}", "--json")
 
 
 @dataclass
@@ -236,17 +239,30 @@ def sample(
     _, write_ms = timed(lambda: git("push", url, f"{tip}:refs/heads/main"))
     clone = root / f"clone-{kind}-{name}"
     _, clone_ms = timed(lambda: git("clone", "--no-checkout", url, str(clone)))
-    for ref, expected in [("HEAD", tip), ("origin/trial", seed)]:
+    verify_clone(clone, tip, seed)
+    return {"branch_ms": branch_ms, "write_ms": write_ms, "clone_ms": clone_ms}
+
+
+def verify_clone(clone: Path, tip: str, seed: str) -> None:
+    for ref, expected in [("HEAD", tip), ("refs/remotes/origin/main", tip),
+                          ("refs/remotes/origin/trial", seed)]:
         require(run(clone, "git", "rev-parse", ref).decode().strip() == expected,
                 f"clone has the wrong {ref}")
     for name, expected_bytes in [("seed", SEED_BYTES), ("write", WRITE_BYTES)]:
         require(run(clone, "git", "show", f"HEAD:{name}") == expected_bytes,
                 "clone has incorrect file contents")
-    return {"branch_ms": branch_ms, "write_ms": write_ms, "clone_ms": clone_ms}
+
+
+def terminate(signum: int, _frame: FrameType | None) -> NoReturn:
+    raise SystemExit(128 + signum)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--trusted-local-host", action="store_true", required=True,
+        help="confirm all processes on this host or isolated VM are trusted",
+    )
     parser.add_argument("--runs", type=int, default=9)
     parser.add_argument("--cambium", type=Path, default=ROOT / "target/debug/cambium")
     parser.add_argument("--enroute", type=Path,
@@ -297,4 +313,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, terminate)
     main()

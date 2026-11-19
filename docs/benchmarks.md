@@ -9,6 +9,11 @@ existing deployments are involved.
 
 ## Reproduce a run
 
+Use a trusted single-user host or an isolated VM with no untrusted processes.
+The benchmark assumes exclusive access to its loopback services, as described
+in the [local development guide](local-development.md). Confirm this assumption
+with `--trusted-local-host` before running it.
+
 Use the [development prerequisites](development.md) and the pinned sources in
 [vendor/enroute/manifest.toml](../vendor/enroute/manifest.toml). From a clean
 checkout at the commit you want to measure, run:
@@ -17,7 +22,7 @@ checkout at the commit you want to measure, run:
 python3 scripts/prepare_enroute.py
 (cd target/enroute && cargo build --locked --bin enroute)
 cargo build --locked -p cambium-server --bin cambium
-python3 scripts/benchmark_backends.py --runs 9 > target/backend-benchmarks.json
+python3 scripts/benchmark_backends.py --trusted-local-host --runs 9 > target/backend-benchmarks.json
 ```
 
 Both builds above use the debug profile. For another profile, build both with
@@ -47,7 +52,7 @@ using fixed identity and time. There is a single client without concurrency.
 Durations use a monotonic clock. Repository provisioning, seed pushes, fixture
 creation, verification and teardown are outside the timers. The harness checks
 the new branch on the remote before writing, and also reads Cambium's branch
-state and expiry. It checks both refs and both files from the new clone. This
+state and expiry. It checks HEAD, remote-tracking main and trial, and both files from the new clone. This
 measures warm local servers and the host's normal filesystem cache. A new
 destination prevents client object reuse. Cache eviction, WAN latency, agent
 API `write_changeset` latency, automatic expiry and storage reclamation are
