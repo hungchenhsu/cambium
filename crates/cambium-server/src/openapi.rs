@@ -51,7 +51,7 @@ pub fn document() -> Value {
         "info": {
             "title": "Cambium API",
             "version": "v1",
-            "description": "JSON operations over HTTPS (ADR-0012). Every request is authenticated with a Bearer token that selects the tenant. Unknown request fields fail with invalid_request. Machine output is English and never depends on locale."
+            "description": "JSON operations over HTTPS (ADR-0012). Every request is authenticated with a Bearer token that selects the tenant. Unknown request fields fail with invalid_request. In responses, absent values are omitted, never null. Clients must ignore unknown response fields. Machine output is English and never depends on locale."
         },
         "servers": [{"url": "http://127.0.0.1:8080", "description": "Local development listener"}],
         "security": [{"bearer": []}],
