@@ -62,7 +62,7 @@ fn log_provenance_error(sender: &mpsc::SyncSender<String>, id: &RequestId, error
     // Display only includes the public classification. Drop the observation if
     // the bounded queue is full or its worker is unavailable.
     let _ = sender.try_send(format!(
-        "provenance record failed request_id={id} error={error}"
+        "cambium: provenance record failed request_id={id} error={error}"
     ));
 }
 

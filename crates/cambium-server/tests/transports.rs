@@ -1112,7 +1112,7 @@ async fn check_provenance_log(
         false
     );
     let expected =
-        format!("provenance record failed request_id={id} error=metadata storage failed");
+        format!("cambium: provenance record failed request_id={id} error=metadata storage failed");
     let log = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
             let log = std::fs::read_to_string(diagnostics).unwrap();
