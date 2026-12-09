@@ -2725,6 +2725,11 @@ async fn expiry_persists_its_decision_when_the_wall_clock_moves_back() {
         .unwrap();
 
     // Step backwards one millisecond per observation, across the deadline.
+    // The start is calibrated so that the observation that decides expiry reads
+    // exactly the deadline (NOW + 1000) and the next one, which records the
+    // expiry, reads NOW + 999. The first assertion checks both, so it fails if
+    // the number of clock observations around the decision changes in either
+    // direction: adjust the start so the decision lands on the deadline again.
     let app = Arc::get_mut(&mut app).unwrap();
     app.clock = Arc::new(RecedingClock(AtomicI64::new(NOW + 1002)));
     app.run_lifecycle_once().await.unwrap();
@@ -2739,18 +2744,19 @@ async fn expiry_persists_its_decision_when_the_wall_clock_moves_back() {
         .unwrap()
         .refs;
     let still_present = refs.iter().any(|item| item.name == "refs/heads/temporary");
-    let pending = store
+    let expiries = store
         .expiry_summary(&principal.tenant_id, &repository)
         .await
-        .unwrap()
-        .count;
-    assert!(
-        matches!(
-            (record.state.as_str(), still_present, pending),
-            ("active", true, 0) | ("expired", false, 1)
+        .unwrap();
+    assert_eq!(
+        (
+            record.state.as_str(),
+            still_present,
+            expiries.count,
+            expiries.oldest_at_ms
         ),
-        "state={}, ref present={still_present}, expiry count={pending}",
-        record.state
+        ("expired", false, 1, Some(NOW + 999)),
+        "the decision at the deadline must be the one that is persisted"
     );
     assert!(
         refs.iter().any(|item| item.name == "refs/heads/main"
