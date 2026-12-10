@@ -242,9 +242,44 @@ cleanup, and repeats checks after a process restart with retained volumes.
 `cargo test -p cambium-store` creates disposable SQLite databases. It tests
 cross-tenant denial for the implemented store methods, token delegation limits,
 human/agent separation, parent revocation, disabled identities, restart
-persistence, and unknown or modified migrations. A schema test requires every
-tenant table and unique index to start with the tenant boundary. The named
-deployment exceptions are `tenants` and `_sqlx_migrations`.
+persistence, and unknown or modified migrations. The schema tests require a
+non-null `tenant_id` on each tenant table and check that every unique index
+on those tables starts with `tenant_id`. The deployment exceptions are
+`tenants` and `_sqlx_migrations`. A separate Postgres schema assertion checks
+the tenant scope of every exclusion index and the full active branch name key.
+
+### Postgres
+
+`PostgresStore` implements the same traits with the same statements (insertion
+order comes from an identity column `seq` instead of `rowid`), under
+[ADR-0020](adr/0020-postgres-store.md): one write connection that
+holds a session advisory lock, a read-only pool, and migrations in
+`migrations/postgres` with the same numbers as SQLite. Text columns use the
+`"C"` collation so ordering matches SQLite. An exclusion constraint on a hash
+index enforces active branch name uniqueness within each tenant and repository.
+A full Git ref can exceed the B-tree index tuple limit. On a hash match,
+Postgres checks the original tenant ID, repository ID, and full name.
+
+The store requires PostgreSQL 10 or later for WAL-logged hash indexes and
+identity columns. The test harness requires PostgreSQL 13 or later for
+`DROP DATABASE ... WITH (FORCE)` during cleanup. The store suite has been run
+locally on PostgreSQL 18.2.
+
+The store tests run against Postgres when `CAMBIUM_TEST_POSTGRES_URL` names
+a server where they may create databases. Each test gets a fresh database.
+
+```sh
+CAMBIUM_TEST_POSTGRES_URL=postgres://cambium@127.0.0.1:5432/postgres \
+  CAMBIUM_TEST_REQUIRE_POSTGRES=1 cargo test --locked -p cambium-store -- --show-output
+```
+
+Each Postgres test reports the connected server version and disposable database
+name in its captured output. The CI job "Store suite on Postgres" sets
+`CAMBIUM_TEST_REQUIRE_POSTGRES=1`, which makes a silent fallback to SQLite fail.
+The server cannot use Postgres yet. The store suite covers authorization,
+idempotency, provenance, schema, and a branch lifecycle and compaction fence
+smoke test; the full lifecycle and compaction paths are exercised only by the
+server's integration tests, which still use SQLite.
 
 `SqliteStore::open` uses a single writer, a separate read pool, WAL, foreign keys,
 FULL synchronization, and a five-second busy timeout. Mutations re-resolve the
