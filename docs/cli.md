@@ -14,7 +14,7 @@ target/release/cambium-cli --json call list_repositories
 
 | Option | Meaning |
 | --- | --- |
-| `--url` | API base URL. Defaults to `CAMBIUM_URL`, then `http://127.0.0.1:8080`. Plain HTTP only in this version |
+| `--url` | HTTP or HTTPS API base URL. Defaults to `CAMBIUM_URL`, then `http://127.0.0.1:8080` |
 | `--token-file` | Read the token from a file. Otherwise `CAMBIUM_TOKEN` is used. Tokens are never accepted as arguments |
 | `--json` | Print exactly the API's JSON response body on one line, for success and failure alike |
 | `call <operation>` | `POST /v1/operations/<operation>` |
@@ -35,3 +35,31 @@ For example, `zh_TW.UTF-8` selects [Traditional Chinese (Taiwan)](../crates/camb
 An unset or unsupported locale selects [English](../crates/cambium-cli/locales/en/cli.ftl).
 With `--json`, diagnostics also use English. API values and operation
 descriptions come from the server. Clap supplies command help and syntax errors.
+
+## HTTPS and private CAs
+
+Set `CAMBIUM_URL` to an HTTPS endpoint or pass it with `--url`. The CLI verifies
+the certificate chain and the hostname in the URL. A verification failure exits
+with status 3 and leaves standard output empty.
+
+```sh
+cambium-cli --url https://cambium.example.org --json call list_repositories
+```
+
+By default, rustls uses trust anchors loaded from the host. To select a private
+CA for one invocation, point `SSL_CERT_FILE` at a PEM bundle containing the CA
+certificates you trust. You can also set `SSL_CERT_DIR` to one or more
+directories containing PEM files, separated by `:` on Unix or `;` on Windows.
+When both variables are set, the loader reads the file and scans the listed
+directories without descending into subdirectories. Setting the file or
+supplying at least one directory overrides platform store discovery.
+
+```sh
+SSL_CERT_FILE=/path/to/private-ca.pem cambium-cli --url https://cambium.example.org operations
+```
+
+Importing trust anchors does not delegate verification to the operating system.
+The loopback tests cover an explicit CA file. Platform store loading on
+Windows, macOS and Linux and compatibility with enterprise trust policies,
+including native revocation and OS-specific constraints, remain unverified.
+See [ADR-0021](adr/0021-cli-tls.md).
