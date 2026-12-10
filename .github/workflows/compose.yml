@@ -8,6 +8,7 @@ on:
       - compose.yaml
       - deploy/**
       - examples/agent-loop.py
+      - examples/cambium_mcp.py
       - examples/requirements.txt
       - scripts/verify_compose.py
       - scripts/compose_backup.py
@@ -26,6 +27,7 @@ on:
       - compose.yaml
       - deploy/**
       - examples/agent-loop.py
+      - examples/cambium_mcp.py
       - examples/requirements.txt
       - scripts/verify_compose.py
       - scripts/compose_backup.py

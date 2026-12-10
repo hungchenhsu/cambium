@@ -1,0 +1,36 @@
+services:
+  gitea:
+    image: gitea/gitea:1.23.8-rootless
+    user: "1000:1000"
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [forge]
+    environment:
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      GITEA__server__ROOT_URL: http://127.0.0.1:3000/
+      GITEA__server__DISABLE_SSH: "true"
+      GITEA__server__START_SSH_SERVER: "false"
+      GITEA__repository__DEFAULT_BRANCH: main
+    # The rootless entrypoint writes app.ini and stores SQLite and Git data
+    # in these image-owned directories. Only those mounts and /tmp are writable.
+    volumes:
+      - gitea-config:/etc/gitea
+      - gitea-data:/var/lib/gitea
+    tmpfs: [/tmp]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+networks:
+  forge:
+    driver: bridge
+volumes:
+  gitea-config:
+  gitea-data:
