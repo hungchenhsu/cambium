@@ -7,8 +7,8 @@ a change is ready, the handoff copies the proposed commits to the forge with
 stock Git and opens a pull request. A human can inspect the diff and the
 Cambium writer recorded for each commit in the PR description.
 
-The [local Gitea walkthrough](../examples/gitea-handoff/README.md) is designed
-to start both servers and end with a browser URL. It seeds a new pair of
+The [local Gitea walkthrough](../examples/gitea-handoff/README.md) starts
+both servers and ends with a browser URL. It seeds a new pair of
 repositories so the base and topic share history. On an existing project, the review branch
 would need to start from the intended forge base commit. The example does not
 import an existing project or synchronize later changes.
@@ -49,12 +49,14 @@ record. [Operation contract](api/operations.md#provenance) ·
 
 Cambium is pre-alpha. This handoff is an example script; there is no product
 operation that publishes a PR, listens for its merge or sends the result back.
-As of 2026-12-10, the demo has not been run end to end and no CI workflow
-covers it; only offline unit tests run. The walkthrough lists the
-[assumptions a first real run must confirm](../examples/gitea-handoff/README.md#not-yet-verified-end-to-end).
+The demo was run end to end by hand on 2026-12-11. No CI workflow covers it;
+CI runs only its offline unit tests. The walkthrough records
+[what those runs confirmed](../examples/gitea-handoff/README.md#verification).
 Phase 1a credential provisioning is manual. The demo uses plain HTTP on
-loopback on a trusted machine. HTTPS support in the CLI is separate work; the
-demo script currently hard-codes HTTP loopback addresses.
+loopback on a trusted machine, and its script hard-codes HTTP loopback
+addresses. The script talks to Cambium over MCP and Git rather than through
+the CLI, so the CLI's HTTPS support ([ADR-0021](adr/0021-cli-tls.md)) does not
+apply to it.
 See the [quickstart](quickstart.md) for the deployment boundary.
 
 ## Open design questions

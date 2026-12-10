@@ -104,6 +104,25 @@ class ForgeTests(unittest.TestCase):
             with self.assertRaises(gitea.DemoError):
                 gitea.open_pull(TOKEN, NAME, "body", BASE, HEAD)
 
+    def test_pr_waits_until_the_push_is_indexed(self) -> None:
+        self.conn.getresponse.side_effect = [
+            Response(200, {"empty": True}), Response(200, {"empty": False}),
+        ]
+        with patch.object(gitea.time, "sleep") as sleep:
+            gitea.await_push_indexed(TOKEN, NAME)
+        sleep.assert_called_once_with(0.5)
+        requests = self.conn.request.call_args_list
+        self.assertEqual([r.args for r in requests],
+                         [("GET", f"/api/v1/repos/{REPO}")] * 2)
+
+        self.conn.getresponse.side_effect = None
+        self.conn.getresponse.return_value = Response(200, {"empty": True})
+        clock = patch.object(gitea.time, "monotonic", side_effect=[0, 30])
+        with clock, patch.object(gitea.time, "sleep") as sleep:
+            with self.assertRaisesRegex(gitea.DemoError, "empty"):
+                gitea.await_push_indexed(TOKEN, NAME)
+        sleep.assert_not_called()
+
     def test_remote_docker_context_cannot_provision_an_admin(self) -> None:
         remote = subprocess.CompletedProcess([], 0, "ssh://remote.invalid")
         with (
@@ -320,8 +339,13 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
             patch.object(gitea, "verify_login"),
             patch.object(gitea, "prepare_repository") as prepare,
             patch.object(handoff, "transfer") as transfer,
+            patch.object(gitea, "await_push_indexed") as indexed,
             patch.object(gitea, "open_pull", return_value="pr") as pull,
         ):
+            order = Mock()
+            order.attach_mock(transfer, "transfer")
+            order.attach_mock(indexed, "indexed")
+            order.attach_mock(pull, "pull")
             for _ in range(2):
                 output = await handoff.run()
                 self.assertEqual(output["commits"], [FIRST, HEAD])
@@ -331,6 +355,11 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                 prepare.assert_called_with(TOKEN, names[-1])
                 transfer.assert_called_with(
                     names[-1], "fixture", AGENT, TOKEN, BASE, COMMITS,
+                )
+                indexed.assert_called_with(TOKEN, names[-1])
+                self.assertEqual(
+                    [step[0] for step in order.mock_calls[-3:]],
+                    ["transfer", "indexed", "pull"],
                 )
                 body = pull.call_args.args[2]
                 self.assertIn(f"`{FIRST}` written by agent `{identity}`", body)
@@ -390,5 +419,5 @@ class OverlayTests(unittest.TestCase):
             "cap_drop: [ALL]", 'security_opt: ["no-new-privileges:true"]',
         ):
             self.assertIn(setting, services)
-        image = r"image: gitea/gitea:\d+\.\d+\.\d+-rootless\n"
+        image = r"image: gitea/gitea:\d+\.\d+\.\d+-rootless@sha256:[0-9a-f]{64}\n"
         self.assertRegex(services, image)

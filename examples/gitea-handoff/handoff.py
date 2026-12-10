@@ -199,6 +199,7 @@ async def run() -> dict[str, Any]:
         body = await provenance(session, repo, agent, commits)
     gitea.prepare_repository(forge_token, name)
     transfer(name, repository["git_url"], token, forge_token, base, commits)
+    gitea.await_push_indexed(forge_token, name)
     url = gitea.open_pull(forge_token, name, body, base, head)
     return {
         "pr_url": url, "repository_id": repo, "agent_identity_id": agent,

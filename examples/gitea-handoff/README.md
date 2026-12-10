@@ -1,37 +1,37 @@
 # Hand agent work to Gitea for review
 
 Run from the Cambium repository root on a trusted local machine with a local
-Docker Engine 28+, Compose v2, Git 2.50+ and Python 3.11+. The walkthrough is
-designed to end with a Gitea PR that holds two commits and their Cambium
+Docker Engine 28+, Compose v2 or later, Git 2.50+ and Python 3.11+. The walkthrough
+ends with a Gitea PR that holds two commits and their Cambium
 provenance. The repositories contain synthetic text. The Gitea repository is
 public on this loopback-only instance so a reviewer can open the diff without
 the operator's credentials.
 
-## Not yet verified end to end
+## Verification
 
-As of 2026-12-10, this demo has not been run end to end, and no CI workflow
-covers it. Only the offline unit tests in
-[`scripts/tests/test_gitea_handoff.py`](../../scripts/tests/test_gitea_handoff.py)
-run, with the Docker, Gitea and Cambium endpoints mocked. A first real run
-needs to confirm these assumptions:
+The walkthrough was run end to end on 2026-12-11, on macOS arm64 with
+Docker Engine 29.9.3 and Compose v5.7.1. Those runs confirmed that:
 
-- The rootless image starts as user `1000:1000` with `read_only`, the two
-  volumes and a `/tmp` tmpfs: its entrypoint writes `app.ini`, generates the
-  secrets and finds a writable `GITEA_TEMP`.
-- The healthcheck works: the image ships `wget`, and `/api/healthz` answers.
-- The Gitea 1.23 CLI accepts the flags and prints the formats the initializer
-  parses: `--config` placement, `generate-access-token --raw --scopes`, the
-  `admin user list` columns and `--must-change-password=false`.
-- Opening the PR immediately after the push does not race Gitea's asynchronous
-  branch table update. The script does not retry.
-- `write_changeset` with `expected: absent` can create `main` in the new
-  repository, because `create_repository` does not create it.
-- Automatic compaction alone completes reclamation within the script's
-  90-second wait.
-- The `demo-reviewer` account can submit a review on the public repository.
-- The image tag `gitea/gitea:1.23.8-rootless` exists. It is not yet pinned
-  to a digest; the repository's `Dockerfile` pins images with `@sha256:`, and
-  the first real run should add the digest.
+- The pinned rootless image starts as user `1000:1000` with `read_only`, the
+  two volumes and a `/tmp` tmpfs, and its `wget` healthcheck on
+  `/api/healthz` passes.
+- The Gitea 1.23.8 CLI accepts the flags and prints the formats the
+  initializer parses.
+- `write_changeset` with `expected: absent` creates `main` in the new
+  repository, and automatic compaction alone completes reclamation within the
+  script's 90-second wait.
+- The PR holds the two commits and their provenance, and the `demo-reviewer`
+  account can submit a review comment on the public repository.
+
+The first run also found that Gitea 1.23.8 answers 404 to a pull request opened
+right after the push, because it clears the repository's `empty` flag from a
+queue. The script now polls the repository until that flag clears, for up to
+30 seconds; in the next run this took about 1.5 seconds.
+
+No CI workflow covers the demo. CI runs only the offline unit tests in
+[`scripts/tests/test_gitea_handoff.py`](../../scripts/tests/test_gitea_handoff.py),
+with the Docker, Gitea and Cambium endpoints mocked. Run the walkthrough again
+after changing the Gitea version or the handoff script.
 
 ## 1. Start the local services
 
@@ -106,7 +106,8 @@ Issuing a new token leaves any previously issued token valid until revoked.
    verifies the base and commit sequence, and pushes these refs in order.
    Git receives the appropriate token through an askpass helper for each
    endpoint. No remote or credential is saved in Git configuration.
-6. `POST /api/v1/repos/{owner}/{repo}/pulls` opens `agent-work` against `main`.
+6. The script waits until Gitea reports the repository as no longer empty.
+   `POST /api/v1/repos/{owner}/{repo}/pulls` then opens `agent-work` against `main`.
    The script checks the returned base and head SHAs. Inspect these endpoints
    in the running Gitea instance at `http://127.0.0.1:3000/api/swagger`.
 
@@ -129,7 +130,7 @@ PR and submit a review comment. No admin credential is shared with the reviewer.
   > .cambium-demo/gitea-reviewer-login.txt)
 ```
 
-A rerun is designed to create a new pair of repositories and a new PR,
+A rerun creates a new pair of repositories and a new PR,
 including after a partial run. Earlier repos, agents and PRs remain available for inspection.
 Successful runs print JSON to stdout. For an error, check the named operation
 or HTTP status, the two credential files' permissions and expiry, and the

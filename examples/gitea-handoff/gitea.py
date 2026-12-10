@@ -10,6 +10,7 @@ import re
 import stat
 import subprocess
 import tempfile
+import time
 from typing import Any
 from uuid import uuid4
 
@@ -154,6 +155,24 @@ def prepare_repository(token: str, name: str) -> None:
     if (not repo or repo.get("full_name") != f"{LOGIN}/{name}"
             or repo.get("empty") is not True):
         raise DemoError("Expected an empty Gitea demo repository; rerun")
+
+
+def await_push_indexed(
+    token: str, name: str, wait_seconds: float = 30,
+) -> None:
+    """Wait until Gitea records the push; an empty repository rejects PRs.
+
+    Gitea clears a repository's ``empty`` flag from a queue after the push
+    returns, and answers 404 to a pull request opened before that.
+    """
+    deadline = time.monotonic() + wait_seconds
+    while True:
+        repo = request(token, "GET", f"/repos/{LOGIN}/{name}")
+        if repo and repo.get("empty") is False:
+            return
+        if time.monotonic() >= deadline:
+            raise DemoError("Gitea still reports the pushed repository empty")
+        time.sleep(0.5)
 
 
 def open_pull(
