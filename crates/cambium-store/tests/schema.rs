@@ -1,6 +1,8 @@
 use cambium_store::{SqliteStore, StoreError, TokenSettings};
 use sqlx::{Connection, Row, SqliteConnection, sqlite::SqliteConnectOptions};
 
+mod common;
+
 #[tokio::test]
 async fn every_tenant_table_and_unique_index_has_a_tenant_prefix() {
     let directory = tempfile::tempdir().unwrap();
@@ -120,6 +122,7 @@ async fn postgres_schema_has_tenant_prefixes_and_refuses_unknown_migrations() {
     let mut url = url::Url::parse(&server).unwrap();
     url.set_path(&format!("/{name}"));
     let url = url.to_string();
+    let mut db = common::connect_postgres_test_database(&url, &name).await;
     let store = cambium_store::PostgresStore::open(&url, TokenSettings::default())
         .await
         .unwrap();
@@ -134,7 +137,6 @@ async fn postgres_schema_has_tenant_prefixes_and_refuses_unknown_migrations() {
         Ok(_) => panic!("a second writer opened the store"),
     }
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
-    let mut db = sqlx::PgConnection::connect(&url).await.unwrap();
     let tables: Vec<String> = sqlx::query_scalar(
         "SELECT table_name::text FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
     )
@@ -170,6 +172,48 @@ async fn postgres_schema_has_tenant_prefixes_and_refuses_unknown_migrations() {
         for (index, first) in firsts {
             assert_eq!(first, "tenant_id", "{table}.{index}");
         }
+    }
+    let branch_constraint: String = sqlx::query_scalar(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint
+         WHERE conrelid = 'public.branches'::regclass AND contype = 'x'
+           AND conname = 'active_branch_name'",
+    )
+    .fetch_one(&mut db)
+    .await
+    .expect("branches must have the active_branch_name exclusion constraint");
+    const BRANCH_KEY: &str = "ARRAY[tenant_id, repository_id, name]";
+    assert!(
+        branch_constraint
+            .split(" WHERE ")
+            .next()
+            .unwrap()
+            .contains(BRANCH_KEY),
+        "{branch_constraint}"
+    );
+
+    // Inspect equality keys separately from the predicate: a WHERE clause
+    // mentioning tenant_id cannot scope a conflict between two rows.
+    let exclusions: Vec<(String, Vec<String>)> = sqlx::query_as(
+        "SELECT i.indexrelid::regclass::text,
+                ARRAY(SELECT pg_get_indexdef(i.indexrelid, k.position::integer, false)
+                      FROM unnest(c.conexclop) WITH ORDINALITY AS k(operator_oid, position)
+                      WHERE k.operator_oid IN ('=(text,text)'::regoperator,
+                                               '=(anyarray,anyarray)'::regoperator))
+         FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid
+         LEFT JOIN pg_constraint c ON c.conindid = i.indexrelid AND c.contype = 'x'
+         WHERE t.relnamespace = 'public'::regnamespace AND i.indisexclusion",
+    )
+    .fetch_all(&mut db)
+    .await
+    .unwrap();
+    assert!(!exclusions.is_empty());
+    for (index, equality_keys) in exclusions {
+        assert!(
+            equality_keys
+                .iter()
+                .any(|key| matches!(key.trim_matches(['(', ')']), "tenant_id" | BRANCH_KEY)),
+            "{index} lacks a tenant-scoped equality key: {equality_keys:?}"
+        );
     }
     store.close().await;
     sqlx::query("INSERT INTO _sqlx_migrations (version, description, installed_on, success, checksum, execution_time) VALUES (9999, 'future', now(), true, '\\x00', 1)")

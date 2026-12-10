@@ -314,7 +314,7 @@ async fn ancestor_revocation_invalidates_descendants_and_stale_principals() {
 #[tokio::test]
 async fn revoking_one_delegation_preserves_a_siblings_lifetime() {
     let (_directory, store) = database().await;
-    let root = bootstrap(&store, "tenant", 1).await;
+    let root = bootstrap(&*store, "tenant", 1).await;
     let first = store.mint_token(&root, &mint(&root, 2), NOW).await.unwrap();
     let sibling = store.mint_token(&root, &mint(&root, 3), NOW).await.unwrap();
     let deadline = NOW + 10_000;

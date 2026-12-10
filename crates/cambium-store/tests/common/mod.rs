@@ -56,7 +56,12 @@ impl TestDatabase {
                 Kind::Sqlite(tempfile::tempdir().unwrap())
             }
         };
-        Self { kind }
+        let database = Self { kind };
+        if let Kind::Postgres { url, name, .. } = &database.kind {
+            let connection = connect_postgres_test_database(url, name).await;
+            connection.close().await.unwrap();
+        }
+        database
     }
 
     pub fn is_postgres(&self) -> bool {
@@ -79,9 +84,8 @@ impl TestDatabase {
         })
     }
 
-    /// Counts rows directly, bypassing the store.
-    pub async fn count(&self, table: &str) -> i64 {
-        let query = format!("SELECT count(*) FROM {table}");
+    /// Installs or removes a fault on the same database the store opened.
+    pub async fn execute(&self, sqlite: &str, postgres: &str) {
         match &self.kind {
             Kind::Sqlite(directory) => {
                 let mut connection = sqlx::SqliteConnection::connect_with(
@@ -90,20 +94,60 @@ impl TestDatabase {
                 )
                 .await
                 .unwrap();
-                sqlx::query_scalar(&query)
+                sqlx::raw_sql(sqlite)
+                    .execute(&mut connection)
+                    .await
+                    .unwrap();
+            }
+            Kind::Postgres { url, .. } => {
+                let mut connection = sqlx::PgConnection::connect(url).await.unwrap();
+                sqlx::raw_sql(postgres)
+                    .execute(&mut connection)
+                    .await
+                    .unwrap();
+            }
+        }
+    }
+
+    /// Reads replay and copy-token counts from one snapshot, bypassing the store.
+    pub async fn response_counts(&self) -> (i64, i64) {
+        let query =
+            "SELECT (SELECT count(*) FROM idempotency), (SELECT count(*) FROM internal_tokens)";
+        match &self.kind {
+            Kind::Sqlite(directory) => {
+                let mut connection = sqlx::SqliteConnection::connect_with(
+                    &sqlx::sqlite::SqliteConnectOptions::new()
+                        .filename(directory.path().join("metadata.sqlite")),
+                )
+                .await
+                .unwrap();
+                sqlx::query_as(query)
                     .fetch_one(&mut connection)
                     .await
                     .unwrap()
             }
             Kind::Postgres { url, .. } => {
                 let mut connection = sqlx::PgConnection::connect(url).await.unwrap();
-                sqlx::query_scalar(&query)
+                sqlx::query_as(query)
                     .fetch_one(&mut connection)
                     .await
                     .unwrap()
             }
         }
     }
+}
+
+/// Logs only values read from the disposable database itself.
+pub async fn connect_postgres_test_database(url: &str, name: &str) -> sqlx::PgConnection {
+    let mut connection = sqlx::PgConnection::connect(url).await.unwrap();
+    let (version, current): (String, String) =
+        sqlx::query_as("SELECT current_setting('server_version'), current_database()::text")
+            .fetch_one(&mut connection)
+            .await
+            .unwrap();
+    assert_eq!(current, name);
+    eprintln!("Postgres store test: server_version={version} database={current}");
+    connection
 }
 
 /// Drops the per-test Postgres database, closing any connection a test left open.

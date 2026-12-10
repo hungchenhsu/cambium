@@ -1,39 +1,143 @@
 //! Branch lifecycle and compaction bookkeeping at the store boundary, so every
 //! store implementation runs the statements that order by insertion.
 
-use cambium_protocol::{BranchId, ObjectId, Principal};
-use cambium_store::{Bootstrap, TokenHash, TokenSettings, lifecycle::BranchCreation};
+use cambium_protocol::{BranchId, ErrorCode, ObjectId, Principal};
+use cambium_store::{
+    Bootstrap, RepositoryRecord, TokenHash, TokenSettings, compaction::CompactionStore,
+    lifecycle::BranchCreation,
+};
 
 mod common;
 use common::TestDatabase;
 
 const NOW: i64 = 1_800_000_000_000;
 
-#[tokio::test]
-async fn expiry_name_reuse_and_compaction_follow_insertion_order() {
-    let database = TestDatabase::new().await;
-    let store = database.open(TokenSettings::default()).await;
-    let principal: Principal = store
+async fn bootstrap(store: &dyn CompactionStore, tenant: &str, hash: u8) -> Principal {
+    store
         .deployment_bootstrap(
             &Bootstrap {
-                tenant_slug: "lifecycle".into(),
+                tenant_slug: tenant.into(),
                 human_name: "Operator".into(),
-                token_hash: TokenHash([1; 32]),
+                token_hash: TokenHash([hash; 32]),
                 expires_at_ms: NOW + 86_400_000,
             },
             NOW,
         )
         .await
-        .unwrap();
-    let tenant = principal.tenant_id.clone();
+        .unwrap()
+}
+
+async fn ready_repository(
+    store: &dyn CompactionStore,
+    principal: &Principal,
+    name: &str,
+) -> RepositoryRecord {
     let repository = store
-        .reserve_repository(&principal, "project", "main", NOW)
+        .reserve_repository(principal, name, "main", NOW)
         .await
         .unwrap();
     store
-        .finish_repository_creation(&tenant, &repository.id, NOW)
+        .finish_repository_creation(&principal.tenant_id, &repository.id, NOW)
         .await
         .unwrap();
+    repository
+}
+
+#[tokio::test]
+async fn active_branch_names_are_scoped_to_the_tenant_and_repository() {
+    let database = TestDatabase::new().await;
+    let store = database.open(TokenSettings::default()).await;
+    let first = bootstrap(&*store, "first", 1).await;
+    let second = bootstrap(&*store, "second", 2).await;
+
+    for (owner, name, scope) in [
+        (&first, "project", "first tenant"),
+        (&second, "project", "second tenant"),
+        (&first, "another", "second repository in the first tenant"),
+    ] {
+        let repo = ready_repository(&*store, owner, name).await;
+        let mut branch = BranchCreation {
+            id: BranchId::new(),
+            repository_id: repo.id,
+            name: "refs/heads/shared".into(),
+            start_commit: "a".repeat(40).parse().unwrap(),
+            expires_at_ms: NOW + 1_000,
+        };
+        let saved = store
+            .reserve_branch(owner, &branch, NOW)
+            .await
+            .unwrap_or_else(|error| panic!("first reservation in {scope}: {error:?}"));
+        assert_eq!(saved.tenant_id, owner.tenant_id);
+        assert_eq!(saved.repository_id, branch.repository_id);
+        assert_eq!(saved.name, branch.name);
+
+        branch.id = BranchId::new();
+        assert_eq!(
+            store
+                .reserve_branch(owner, &branch, NOW)
+                .await
+                .unwrap_err()
+                .code(),
+            ErrorCode::AlreadyExists,
+            "duplicate reservation in {scope}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn long_branch_names_are_unique_by_their_full_value() {
+    let database = TestDatabase::new().await;
+    let store = database.open(TokenSettings::default()).await;
+    let principal = bootstrap(&*store, "lifecycle", 1).await;
+    let repository = ready_repository(&*store, &principal, "project").await;
+
+    // Distinct three-byte sequences prevent compression from hiding the old
+    // Postgres B-tree tuple limit. The two refs differ only in the last byte.
+    let mut name = String::from("refs/heads/");
+    for i in 0..1320 {
+        name.push(char::from(b'a' + (i / 121) as u8));
+        name.push(char::from(b'A' + (i / 11 % 11) as u8));
+        name.push(char::from(b"0123456789_"[i % 11]));
+    }
+    let branch = BranchCreation {
+        id: BranchId::new(),
+        repository_id: repository.id,
+        name,
+        start_commit: "a".repeat(40).parse().unwrap(),
+        expires_at_ms: NOW + 1_000,
+    };
+    let saved = store
+        .reserve_branch(&principal, &branch, NOW)
+        .await
+        .unwrap();
+    assert_eq!(saved.name, branch.name);
+
+    let mut other = BranchCreation {
+        id: BranchId::new(),
+        ..branch.clone()
+    };
+    assert_eq!(
+        store
+            .reserve_branch(&principal, &other, NOW)
+            .await
+            .unwrap_err()
+            .code(),
+        ErrorCode::AlreadyExists
+    );
+    other.name.pop();
+    other.name.push('-');
+    let saved = store.reserve_branch(&principal, &other, NOW).await.unwrap();
+    assert_eq!(saved.name, other.name);
+    assert_ne!(saved.id, branch.id);
+}
+
+#[tokio::test]
+async fn expiry_name_reuse_and_compaction_follow_insertion_order() {
+    let database = TestDatabase::new().await;
+    let store = database.open(TokenSettings::default()).await;
+    let principal = bootstrap(&*store, "lifecycle", 1).await;
+    let repository = ready_repository(&*store, &principal, "project").await;
+    let tenant = principal.tenant_id.clone();
     let start: ObjectId = "a".repeat(40).parse().unwrap();
     let branch = |expires_at_ms| BranchCreation {
         id: BranchId::new(),

@@ -1,6 +1,6 @@
 # ADR-0020: The first Postgres metadata store keeps one writer
 
-- **Status:** Proposed; amends ADR-0010's consequence that Postgres allows several processes
+- **Status:** Accepted; amends ADR-0010's consequence that Postgres allows several processes
 - **Date:** 2026-11-10
 
 ## Context
@@ -35,8 +35,9 @@ would make both harder to review.
   syntax. Where SQLite reads insertion order from `rowid`, the Postgres tables
   have an identity column `seq`.
 - **One active server per database.** At startup the server takes a
-  session-level `pg_try_advisory_lock` on a key derived from the deployment, and
-  holds it on the write connection. It refuses to start when another process
+  session-level `pg_try_advisory_lock` using the fixed `WRITER_LOCK` key.
+  Postgres scopes the lock to the current database. The server holds it on
+  the write connection. It refuses to start when another process
   holds the lock, as the SQLite server does with its directory lock. Losing the
   connection releases the lock. A replacement write connection must take the
   lock again; until it can, each write fails after a short acquire timeout. The
@@ -51,7 +52,10 @@ would make both harder to review.
   provides one.
 - **Several active processes** need a separate ADR. That ADR must analyze each
   invariant listed above, choose row locks or serializable retries per method,
-  and add tests that interleave methods across processes.
+  and add tests that interleave methods across processes. It must cover the
+  deadlock that can occur when concurrent inserts check the same exclusion
+  key: each transaction can wait for the other's inserted row. A unique
+  B-tree index arbitrates a single conflicting key during insertion.
 
 ## Consequences
 

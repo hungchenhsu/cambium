@@ -101,7 +101,12 @@ CREATE TABLE branches (
     PRIMARY KEY (tenant_id, id),
     FOREIGN KEY (tenant_id, repository_id) REFERENCES repositories(tenant_id, id)
 );
-CREATE UNIQUE INDEX active_branch_name ON branches(tenant_id, repository_id, name)
+-- Hash indexes store fixed-size keys. The exclusion constraint rechecks the
+-- full array for equality on a hash hit, including both scope components.
+ALTER TABLE branches ADD CONSTRAINT active_branch_name
+    EXCLUDE USING hash ((ARRAY[tenant_id, repository_id, name]) WITH =)
+    WHERE (state IN ('creating', 'active', 'expiring'));
+CREATE INDEX branch_repository ON branches(tenant_id, repository_id)
     WHERE state IN ('creating', 'active', 'expiring');
 CREATE INDEX branch_expiry ON branches(state, expires_at_ms);
 

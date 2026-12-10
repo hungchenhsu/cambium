@@ -98,10 +98,11 @@ fn repository(row: &PgRow) -> StoreResult<RepositoryRecord> {
     })
 }
 fn map_unique(error: sqlx::Error) -> StoreError {
-    if error
-        .as_database_error()
-        .is_some_and(|e| e.is_unique_violation())
-    {
+    if error.as_database_error().is_some_and(|e| {
+        e.is_unique_violation()
+            || (e.code().as_deref() == Some("23P01")
+                && e.constraint() == Some("active_branch_name"))
+    }) {
         request(ErrorCode::AlreadyExists)
     } else {
         error.into()
