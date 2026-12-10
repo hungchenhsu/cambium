@@ -44,6 +44,7 @@ gix-validate = "0.13"
 gix-object = { version = "0.66", features = ["sha1"] }
 gix-hash = { version = "0.28", features = ["sha1"] }
 unicode-normalization = "0.1"
+unicase = "2.10"
 chacha20poly1305 = "0.11"
 axum = "0.8"
 schemars = "1"
@@ -51,6 +52,7 @@ clap = { version = "4", features = ["derive"] }
 toml = "0.9"
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
 fluent-bundle = "0.16"
+fluent-syntax = "0.12"
 unic-langid = "0.9"
 
 [workspace.lints.rust]
