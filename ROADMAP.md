@@ -81,11 +81,11 @@ The smallest Cambium that shows the agent layer working over Enroute.
 
 ## Phase 1b: Production basics
 
-- [ ] Postgres metadata store
+- [ ] Postgres metadata store ([ADR-0020](docs/adr/0020-postgres-store.md)). Remaining: select Postgres in server configuration and `cambium init`, and run the Enroute server integration suites against it.
 - [ ] Object storage configuration guide for Enroute (S3-compatible)
 - [x] Full error code registry, published as part of the API contract ([registry](docs/api/errors.md), [OpenAPI description](docs/api/openapi.json))
 - [x] Provenance fields on changes (agent, model, session ID) ([ADR-0018](docs/adr/0018-commit-provenance.md))
-- [x] CLI as a thin client over the API, with `--json` output and message catalogs for human output (`en` and `zh-TW`) ([CLI](docs/cli.md), [ADR-0019](docs/adr/0019-cli.md))
+- [x] CLI as a thin client over the API, with HTTPS, `--json` output and message catalogs for human output (`en` and `zh-TW`) ([CLI](docs/cli.md), [ADR-0019](docs/adr/0019-cli.md), [ADR-0021](docs/adr/0021-cli-tls.md), [loopback TLS test](crates/cambium-cli/tests/tls.rs))
 - [x] Cross-tenant isolation tests extended to every endpoint, run in CI ([transport test](crates/cambium-server/tests/transports.rs), [compose verification](scripts/verify_compose.py))
 - [x] Backend conformance test suite, run in CI ([suite](docs/development.md#backend-conformance-suite))
 - [ ] Tested procedure for moving repositories to another backend
