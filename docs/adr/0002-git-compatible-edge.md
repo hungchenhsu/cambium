@@ -1,6 +1,6 @@
 # ADR-0002: Git protocol at the edge, storage through pluggable backends
 
-- **Status:** Accepted; the timing of the tested move path is amended by [ADR-0025](0025-order-of-work.md)
+- **Status:** Accepted
 - **Date:** 2026-10-18
 
 ## Context

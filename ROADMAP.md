@@ -91,13 +91,14 @@ The smallest Cambium that shows the agent layer working over Enroute.
 - [x] Cross-tenant isolation tests extended to every endpoint, run in CI ([transport test](crates/cambium-server/tests/transports.rs), [compose verification](scripts/verify_compose.py))
 - [x] Backend conformance test suite, run in CI ([suite](docs/development.md#backend-conformance-suite))
 - [x] Crash-recovery and durability tests, and a documented backup and restore procedure ([backup and restore](docs/backup.md))
+- [ ] Tested procedure for moving repositories to another backend ([ADR-0023](docs/adr/0023-backend-migration.md), Proposed), run between two Enroute instances
 - [ ] Self-host packaging: release binaries and container images
 
 Optional, not part of the exit criteria:
 
 - [ ] Published benchmarks against Enroute alone, walgit, and a stock git server (ephemeral branch creation, write latency, clone time)
 
-**Exit criteria:** a single-tenant deployment can be installed from published release binaries or container images, and operated and backed up by following the docs alone, and tenant isolation and conformance tests pass in CI.
+**Exit criteria:** a single-tenant deployment can be installed from published release binaries or container images, operated and backed up by following the docs alone, and moved to another backend instance by the tested procedure, and tenant isolation and conformance tests pass in CI.
 
 ## Phase 3: Review and merge policy
 
@@ -120,7 +121,7 @@ Policy for what lands, with humans and agents treated differently. Built before 
 - [ ] Search API, including CJK text
 - [ ] Repository event streams and webhooks
 - [ ] Second storage backend (walgit is the first candidate)
-- [ ] Tested procedure for moving repositories to another backend ([ADR-0023](docs/adr/0023-backend-migration.md), Proposed)
+- [ ] The move procedure from Phase 1b, run between two different backends
 - [ ] Decide, in an ADR, whether a Cambium-owned Scion-style storage engine is needed
 
 **Exit criteria:** history queries need no clone, two backends pass the conformance suite, and a repository can be moved between them by the tested procedure.
