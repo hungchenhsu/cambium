@@ -1,7 +1,7 @@
 # ADR-0023: Preserve Git object identity when moving a repository
 
-- **Status:** Proposed
-- **Date:** 2026-11-20 (revised 2026-12-11)
+- **Status:** Accepted
+- **Date:** 2026-11-20 (revised and accepted 2026-12-11)
 
 ## Context
 

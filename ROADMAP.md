@@ -91,7 +91,7 @@ The smallest Cambium that shows the agent layer working over Enroute.
 - [x] Cross-tenant isolation tests extended to every endpoint, run in CI ([transport test](crates/cambium-server/tests/transports.rs), [compose verification](scripts/verify_compose.py))
 - [x] Backend conformance test suite, run in CI ([suite](docs/development.md#backend-conformance-suite))
 - [x] Crash-recovery and durability tests, and a documented backup and restore procedure ([backup and restore](docs/backup.md))
-- [ ] Tested procedure for moving repositories to another backend ([ADR-0023](docs/adr/0023-backend-migration.md), Proposed), run between two Enroute instances
+- [ ] Tested procedure for moving repositories to another backend ([ADR-0023](docs/adr/0023-backend-migration.md)), run between two Enroute instances
 - [ ] Self-host packaging: release binaries and container images
 
 Optional, not part of the exit criteria:
