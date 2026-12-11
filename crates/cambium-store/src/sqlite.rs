@@ -644,6 +644,23 @@ impl Store for SqliteStore {
         Ok(result)
     }
 
+    async fn generation_instance(
+        &self,
+        tenant: &TenantId,
+        id: &RepositoryId,
+        generation: i64,
+    ) -> StoreResult<String> {
+        sqlx::query_scalar(
+            "SELECT instance FROM generations WHERE tenant_id = ? AND repository_id = ? AND number = ?",
+        )
+        .bind(tenant.as_str())
+        .bind(id.as_str())
+        .bind(generation)
+        .fetch_optional(&self.readers)
+        .await?
+        .ok_or_else(|| request(ErrorCode::NotFound))
+    }
+
     async fn mark_repository_ready(
         &self,
         principal: &Principal,

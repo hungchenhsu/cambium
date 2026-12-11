@@ -57,7 +57,8 @@ ADR-0023's intended procedure applies as written.
 ### Backend instances
 
 - The configuration lists named **backend instances**. Each has a stable name
-  (lowercase ASCII letters, digits and `-`), a gRPC endpoint, an internal Git
+  (1 to 63 lowercase ASCII letters, digits and `-`, starting with a letter or
+  digit), a gRPC endpoint, an internal Git
   URL, a public Git URL, and its own hook public keys. A key ID belongs to
   exactly one instance; startup fails if two instances share a key ID.
 - The existing top-level `backend_endpoint`, `backend_git_url`,

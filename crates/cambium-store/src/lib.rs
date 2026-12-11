@@ -198,6 +198,14 @@ pub trait Store: Send + Sync {
         tenant: &TenantId,
         id: &RepositoryId,
     ) -> StoreResult<RepositoryRecord>;
+    /// The backend instance that holds a generation (ADR-0026). A generation
+    /// keeps its instance for its whole life.
+    async fn generation_instance(
+        &self,
+        tenant: &TenantId,
+        id: &RepositoryId,
+        generation: i64,
+    ) -> StoreResult<String>;
     async fn mark_repository_ready(
         &self,
         principal: &Principal,

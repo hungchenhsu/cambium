@@ -111,8 +111,14 @@ impl CompactionStore for SqliteStore {
             .as_ref()
             .map(|p| kind_name(p.actor.kind))
             .unwrap_or("system");
-        sqlx::query("INSERT INTO generations (tenant_id, repository_id, number, backend_id, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind) VALUES (?, ?, ?, ?, 'building', ?, ?, ?, ?, ?, ?)")
-            .bind(tenant.as_str()).bind(repo.as_str()).bind(repository.next_generation).bind(backend).bind(now_ms).bind(actor_id).bind(actor_kind).bind(now_ms).bind(actor_id).bind(actor_kind).execute(&mut *tx).await?;
+        // A compaction copies within one instance (ADR-0026), so the new
+        // generation lives where the one it compacts does.
+        let inserted = sqlx::query("INSERT INTO generations (tenant_id, repository_id, number, backend_id, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind, instance) SELECT ?, ?, ?, ?, 'building', ?, ?, ?, ?, ?, ?, instance FROM generations WHERE tenant_id = ? AND repository_id = ? AND number = ?")
+            .bind(tenant.as_str()).bind(repo.as_str()).bind(repository.next_generation).bind(backend).bind(now_ms).bind(actor_id).bind(actor_kind).bind(now_ms).bind(actor_id).bind(actor_kind)
+            .bind(tenant.as_str()).bind(repo.as_str()).bind(repository.active_generation).execute(&mut *tx).await?;
+        if inserted.rows_affected() != 1 {
+            return Err(StoreError::Corrupt);
+        }
         sqlx::query("INSERT INTO compactions (tenant_id, id, repository_id, old_generation, new_generation, stage, state_json, created_at_ms, updated_at_ms, created_by, created_by_kind, updated_by, updated_by_kind) VALUES (?, ?, ?, ?, ?, 'preparing', '{}', ?, ?, ?, ?, ?, ?)")
             .bind(tenant.as_str()).bind(id.as_str()).bind(repo.as_str()).bind(repository.active_generation).bind(repository.next_generation).bind(now_ms).bind(now_ms).bind(actor_id).bind(actor_kind).bind(actor_id).bind(actor_kind).execute(&mut *tx).await?;
         sqlx::query("UPDATE repositories SET next_generation = ? WHERE tenant_id = ? AND id = ?")
