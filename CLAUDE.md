@@ -26,6 +26,7 @@ Everything committed to this repository is in English: code, comments, documenta
 - `examples/gitea-handoff/`: local demo that hands agent commits from Cambium to a Gitea pull request; run end to end by hand, not covered by CI.
 - `docs/gitea-handoff.md`: using Cambium alongside an existing forge, and the handoff's limits.
 - `scripts/check_licenses.py`, `deny*.toml`: workspace license boundaries and dependency allow-lists.
+- `scripts/package_self_host.py` and `docs/self-host-packaging.md`: candidate native self-host archives, checked in CI and not distributed.
 - `LICENSE-APACHE`, `LICENSE-AGPL`: verbatim license texts. Never edit them. ADR-0003 says which license applies where.
 - `AGENTS.md`: thin adapter for other agents, plus the Codex review guidelines.
 - `.claude/judgment-overlay.md`: caution domains, verification commands, permissions, and where lessons go.

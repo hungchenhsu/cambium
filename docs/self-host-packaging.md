@@ -1,12 +1,11 @@
 # Self-host packaging proposal
 
 The [packaging workflow](../.github/workflows/package.yml) builds candidate
-native archives and both container images for pull requests that change a
-packaging input. It runs on the PR's test merge commit with a read-only
-repository token and checkout credential persistence disabled. The jobs use
-local files and the runner's local Docker image store. There is no publish
-job or tag trigger. The runners discard the candidate packages after the
-checks finish.
+native archives when a pull request or a push to `main` changes a packaging
+input, and can be started by hand. It runs with a read-only repository token
+and checkout credential persistence disabled. There is no publish job, tag
+trigger, cache or uploaded artifact. The runners discard the candidate
+packages after the checks finish.
 
 ## Native archives
 
@@ -16,6 +15,10 @@ and Python 3.11.4 or later. Run:
 ```sh
 python3 scripts/package_self_host.py target/packages
 ```
+
+If an earlier `scripts/prepare_enroute.py` run stopped partway, the script
+refuses the incomplete `target/enroute` checkout; delete that directory and
+run again.
 
 The script builds the locked `cambium` server and `cambium-cli` client in release
 mode. It prepares or verifies the pinned, patched Enroute checkout and builds
@@ -28,6 +31,9 @@ installing the verified archive. Its top-level directory includes:
   source and patch pins in `vendor/enroute/manifest.toml`.
 - `examples/enroute-local.toml`, the configuration for the signed backend.
 
+This is not yet a complete set of distribution notices; see
+[Before distribution](#before-distribution).
+
 The script extracts the archive, runs all three binaries with `--version`,
 checks the bundled non-binary files against the checkout, then prints the
 archive's SHA-256 digest. The Linux and macOS builds target their native
@@ -36,11 +42,19 @@ runner and libraries. A self-host still needs the Git version in the
 that build. To run the guide from an extracted archive, use `bin/cambium`
 and `bin/enroute` wherever it references build output.
 
+Archive members carry no owner names, IDs or timestamps, but the binaries
+themselves are not yet built reproducibly. The clean-tree check covers tracked
+files only: environment variables such as `RUSTFLAGS`, a personal Cargo
+configuration or ignored files can still change the binaries, so treat a
+locally built archive as evidence for its revision, not as the authoritative
+build of it.
+
 ## Container images
 
 The [Dockerfile](../Dockerfile) has separate `cambium` and `enroute` runtime
-targets. The workflow builds each target with a local image ID and runs its
-binary with networking disabled. To build on a machine with Docker:
+targets. The [Compose workflow](../.github/workflows/compose.yml) already
+builds both targets for the same inputs and runs them together end to end, so
+this workflow does not build them again. To build on a machine with Docker:
 
 ```sh
 docker build --target cambium .
@@ -48,14 +62,26 @@ docker build --target enroute .
 ```
 
 The [Compose quickstart](quickstart.md) covers the two images running together,
-including the signing configuration and private network. Its end-to-end CI
-remains a separate check.
+including the signing configuration and private network.
 
 ## Before distribution
 
-The owner still needs to select supported runtime platforms, review the
-distribution notices and corresponding source, and decide how checksums,
-signatures and a release are authorized. Any future publisher belongs in
-a separate reviewed workflow operating on trusted revisions. A PR runner's
-archive and image store are disposable build evidence. The Phase 1b release
-checklist remains open.
+The owner still needs to select supported runtime platforms and decide how
+checksums, signatures and a release are authorized. Any future publisher
+belongs in a separate reviewed workflow operating on trusted revisions. A
+runner's archive is disposable build evidence. The Phase 1b release checklist
+remains open.
+
+Before any archive or image is distributed, it also needs:
+
+- [ ] License texts and copyright notices for the third-party crates linked
+  into each binary, Enroute's included.
+- [ ] A file that states which license covers which binary: `cambium` is
+  AGPL-3.0-only and `cambium-cli` is Apache-2.0 ([ADR-0003](adr/0003-licensing.md)).
+- [ ] A pointer to the corresponding source for the AGPL server (a published
+  revision, not a pull request's test merge commit).
+- [ ] Enroute's modification notice and patch (`vendor/enroute/README.md` and
+  the pinned patch), as Apache-2.0 §4 requires for a modified work.
+- [ ] For images: the source offer for the Git built from source (GPL-2.0),
+  and notices for the Debian packages.
+- [ ] Reproducible binaries, so a third party can recompute the digest.

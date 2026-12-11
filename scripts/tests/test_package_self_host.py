@@ -1,8 +1,9 @@
-"""Catch incomplete native self-host bundles before they become artifacts."""
+"""Catch incomplete native self-host bundles before they leave the build."""
 
 import os
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import tomllib
 import unittest
@@ -64,3 +65,25 @@ class BundleTests(unittest.TestCase):
             config.write_text("modified")
             with self.assertRaisesRegex(ValueError, "modified packaging inputs"):
                 packaging.source_revision(checkout)
+
+    def test_rejects_symlinked_inputs(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            notice = root / "LICENSE-AGPL"
+            (root / "LICENSE-APACHE").write_text("apache")
+            notice.symlink_to("LICENSE-APACHE")
+            with self.assertRaisesRegex(ValueError, "not a regular file"):
+                packaging.require_regular_files([notice])
+            with self.assertRaisesRegex(ValueError, "not a regular file"):
+                packaging.require_regular_files([root / "missing"])
+            packaging.require_regular_files([root / "LICENSE-APACHE"])
+
+    def test_members_carry_no_owner_or_time(self) -> None:
+        member = tarfile.TarInfo("cambium/bin/cambium")
+        member.uid, member.gid, member.uname, member.gname = 501, 20, "builder", "staff"
+        member.mtime = 1_700_000_000
+        member.mode = 0o755
+        member = packaging.normalized(member)
+        self.assertEqual((member.uid, member.gid, member.uname, member.gname, member.mtime),
+                         (0, 0, "", "", 0))
+        self.assertEqual(member.mode, 0o755)

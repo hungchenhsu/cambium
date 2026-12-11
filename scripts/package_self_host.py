@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import os
 from pathlib import Path
@@ -41,6 +42,21 @@ def build(host: str) -> None:
          "--target", host, "--target-dir", str(ENROUTE / "target")],
         cwd=ENROUTE, check=True,
     )
+
+
+def normalized(member: tarfile.TarInfo) -> tarfile.TarInfo:
+    """Drop the builder's account and timestamps from an archive member."""
+    member.uid = member.gid = 0
+    member.uname = member.gname = ""
+    member.mtime = 0
+    return member
+
+
+def require_regular_files(paths: list[Path]) -> None:
+    # A symlinked notice would compare equal to its target on both sides.
+    for path in paths:
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"Packaging input is not a regular file: {path}")
 
 
 def verify_bundle(directory: Path) -> None:
@@ -89,13 +105,19 @@ def package(output: Path) -> Path:
     with tempfile.TemporaryDirectory(dir=output) as temporary:
         staging = Path(temporary)
         archive = staging / destination.name
-        with tarfile.open(archive, "w:gz") as bundle:
-            for binary in BINARIES:
-                checkout = ENROUTE if binary == "enroute" else ROOT
-                bundle.add(checkout / "target" / host / "release" / binary,
-                           arcname=f"{name}/bin/{binary}")
+        binaries = {
+            binary: (ENROUTE if binary == "enroute" else ROOT)
+            / "target" / host / "release" / binary
+            for binary in BINARIES
+        }
+        require_regular_files([*binaries.values(), *(ROOT / path for path in FILES)])
+        with archive.open("wb") as raw, \
+                gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed, \
+                tarfile.open(fileobj=compressed, mode="w") as bundle:
+            for binary, path in binaries.items():
+                bundle.add(path, arcname=f"{name}/bin/{binary}", filter=normalized)
             for path in FILES:
-                bundle.add(ROOT / path, arcname=f"{name}/{path}")
+                bundle.add(ROOT / path, arcname=f"{name}/{path}", filter=normalized)
         # Only this process's explicit list of files went into the archive.
         with tarfile.open(archive, "r:gz") as bundle:
             bundle.extractall(staging, filter="data")
@@ -110,6 +132,8 @@ def package(output: Path) -> Path:
 
 
 def main() -> None:
+    if sys.version_info < (3, 11, 4):
+        sys.exit("Packaging needs Python 3.11.4 or later")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output_directory", type=Path)
     args = parser.parse_args()
