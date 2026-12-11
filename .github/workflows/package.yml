@@ -1,0 +1,60 @@
+name: Self-host packaging
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/package.yml
+      - scripts/package_self_host.py
+      - scripts/tests/test_package_self_host.py
+      - scripts/prepare_enroute.py
+      - examples/enroute-local.toml
+      - crates/**
+      - vendor/enroute/**
+      - .cargo/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - LICENSE-APACHE
+      - LICENSE-AGPL
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/package.yml
+      - scripts/package_self_host.py
+      - scripts/tests/test_package_self_host.py
+      - scripts/prepare_enroute.py
+      - examples/enroute-local.toml
+      - crates/**
+      - vendor/enroute/**
+      - .cargo/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - LICENSE-APACHE
+      - LICENSE-AGPL
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: self-host-packaging-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    name: Native archive (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup show
+      - name: Build, unpack and run the release binaries
+        run: python3 scripts/package_self_host.py "$RUNNER_TEMP/packages"
