@@ -109,6 +109,33 @@ impl TestDatabase {
         }
     }
 
+    /// Runs one statement on the same database and reports whether it failed.
+    pub async fn try_execute(&self, sqlite: &str, postgres: &str) -> Result<(), String> {
+        match &self.kind {
+            Kind::Sqlite(directory) => {
+                let mut connection = sqlx::SqliteConnection::connect_with(
+                    &sqlx::sqlite::SqliteConnectOptions::new()
+                        .filename(directory.path().join("metadata.sqlite")),
+                )
+                .await
+                .unwrap();
+                sqlx::raw_sql(sqlite)
+                    .execute(&mut connection)
+                    .await
+                    .map(drop)
+                    .map_err(|error| error.to_string())
+            }
+            Kind::Postgres { url, .. } => {
+                let mut connection = sqlx::PgConnection::connect(url).await.unwrap();
+                sqlx::raw_sql(postgres)
+                    .execute(&mut connection)
+                    .await
+                    .map(drop)
+                    .map_err(|error| error.to_string())
+            }
+        }
+    }
+
     /// Reads replay and copy-token counts from one snapshot, bypassing the store.
     pub async fn response_counts(&self) -> (i64, i64) {
         let query =

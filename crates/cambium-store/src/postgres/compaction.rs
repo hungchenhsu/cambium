@@ -111,8 +111,14 @@ impl CompactionStore for PostgresStore {
             .as_ref()
             .map(|p| kind_name(p.actor.kind))
             .unwrap_or("system");
-        sqlx::query("INSERT INTO generations (tenant_id, repository_id, number, backend_id, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind) VALUES ($1, $2, $3, $4, 'building', $5, $6, $7, $8, $9, $10)")
-            .bind(tenant.as_str()).bind(repo.as_str()).bind(repository.next_generation).bind(backend).bind(now_ms).bind(actor_id).bind(actor_kind).bind(now_ms).bind(actor_id).bind(actor_kind).execute(&mut *tx).await?;
+        // A compaction copies within one instance (ADR-0026), so the new
+        // generation lives where the one it compacts does.
+        let inserted = sqlx::query("INSERT INTO generations (tenant_id, repository_id, number, backend_id, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind, instance) SELECT $1, $2, $3, $4, 'building', $5, $6, $7, $8, $9, $10, instance FROM generations WHERE tenant_id = $1 AND repository_id = $2 AND number = $11")
+            .bind(tenant.as_str()).bind(repo.as_str()).bind(repository.next_generation).bind(backend).bind(now_ms).bind(actor_id).bind(actor_kind).bind(now_ms).bind(actor_id).bind(actor_kind)
+            .bind(repository.active_generation).execute(&mut *tx).await?;
+        if inserted.rows_affected() != 1 {
+            return Err(StoreError::Corrupt);
+        }
         sqlx::query("INSERT INTO compactions (tenant_id, id, repository_id, old_generation, new_generation, stage, state_json, created_at_ms, updated_at_ms, created_by, created_by_kind, updated_by, updated_by_kind) VALUES ($1, $2, $3, $4, $5, 'preparing', '{}', $6, $7, $8, $9, $10, $11)")
             .bind(tenant.as_str()).bind(id.as_str()).bind(repo.as_str()).bind(repository.active_generation).bind(repository.next_generation).bind(now_ms).bind(now_ms).bind(actor_id).bind(actor_kind).bind(actor_id).bind(actor_kind).execute(&mut *tx).await?;
         sqlx::query(

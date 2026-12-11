@@ -247,6 +247,16 @@ on those tables starts with `tenant_id`. The deployment exceptions are
 `tenants` and `_sqlx_migrations`. A separate Postgres schema assertion checks
 the tenant scope of every exclusion index and the full active branch name key.
 
+Each generation records the backend instance that holds it
+([ADR-0026](adr/0026-backend-migration-implementation.md)). Upgrading records
+existing generations on the instance `default`, a trigger refuses any change to
+a generation's instance, and a compaction's new generation takes the instance of
+the generation it compacts. An instance name has 1 to 63 lowercase ASCII
+letters, digits and `-`, and starts with a letter or digit. `tests/instances.rs`
+checks these rules on every store, and the schema tests upgrade a SQLite
+database, and a Postgres one when the test server is set, from the previous
+migration.
+
 ### Postgres
 
 `PostgresStore` implements the same traits with the same statements (insertion

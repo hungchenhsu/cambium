@@ -1,4 +1,4 @@
-use cambium_store::{SqliteStore, StoreError, TokenSettings};
+use cambium_store::{SqliteStore, Store as _, StoreError, TokenSettings};
 use sqlx::{Connection, Row, SqliteConnection, sqlite::SqliteConnectOptions};
 
 mod common;
@@ -236,6 +236,126 @@ async fn postgres_schema_has_tenant_prefixes_and_refuses_unknown_migrations() {
         cambium_store::PostgresStore::open(&url, TokenSettings::default()).await,
         Err(StoreError::Migration(_))
     ));
+    db.close().await.unwrap();
+    sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
+        .execute(&mut admin)
+        .await
+        .unwrap();
+}
+
+/// ADR-0026: upgrading a deployment records every existing generation on the
+/// single instance named default.
+#[tokio::test]
+async fn upgrading_records_existing_generations_on_the_default_instance() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("metadata.sqlite");
+    let mut db = SqliteConnection::connect_with(
+        &SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true),
+    )
+    .await
+    .unwrap();
+    let mut before = sqlx::migrate!("./migrations/sqlite");
+    let migrations = before.migrations.to_vec();
+    let previous: Vec<_> = migrations
+        .iter()
+        .filter(|m| m.version < 7)
+        .cloned()
+        .collect();
+    assert_eq!(previous.len(), 6, "migrations before the instance column");
+    before.migrations = previous.into();
+    before.run(&mut db).await.unwrap();
+    let actor = "'idn_00000000000000000000000000', 'system'";
+    for statement in [
+        "INSERT INTO tenants (id, slug, created_at_ms) VALUES ('ten_00000000000000000000000001', 'old', 1)".to_owned(),
+        format!("INSERT INTO repositories (tenant_id, id, name, default_branch, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind) VALUES ('ten_00000000000000000000000001', 'rep_00000000000000000000000001', 'old', 'refs/heads/main', 'ready', 1, {actor}, 1, {actor})"),
+        format!("INSERT INTO generations (tenant_id, repository_id, number, backend_id, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind) VALUES ('ten_00000000000000000000000001', 'rep_00000000000000000000000001', 1, 'ten_00000000000000000000000001/rep_00000000000000000000000001/g1', 'active', 1, {actor}, 1, {actor})"),
+    ] {
+        sqlx::query(&statement).execute(&mut db).await.unwrap();
+    }
+    db.close().await.unwrap();
+    let store = SqliteStore::open(&path, TokenSettings::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        store
+            .generation_instance(
+                &"ten_00000000000000000000000001".parse().unwrap(),
+                &"rep_00000000000000000000000001".parse().unwrap(),
+                1
+            )
+            .await
+            .unwrap(),
+        "default"
+    );
+    store.close().await;
+}
+
+/// The same upgrade on Postgres, where the column also uses the "C" collation
+/// like every other text column. Runs only when CAMBIUM_TEST_POSTGRES_URL is set.
+#[tokio::test]
+async fn postgres_upgrade_records_existing_generations_on_the_default_instance() {
+    let Some(server) = std::env::var("CAMBIUM_TEST_POSTGRES_URL")
+        .ok()
+        .filter(|url| !url.is_empty())
+    else {
+        eprintln!("skipped: CAMBIUM_TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let name = format!(
+        "cambium_upgrade_{}",
+        ulid::Ulid::new().to_string().to_ascii_lowercase()
+    );
+    let mut admin = sqlx::PgConnection::connect(&server).await.unwrap();
+    sqlx::query(&format!("CREATE DATABASE {name}"))
+        .execute(&mut admin)
+        .await
+        .unwrap();
+    let mut url = url::Url::parse(&server).unwrap();
+    url.set_path(&format!("/{name}"));
+    let url = url.to_string();
+    let mut db = common::connect_postgres_test_database(&url, &name).await;
+    let mut before = sqlx::migrate!("./migrations/postgres");
+    let previous: Vec<_> = before
+        .migrations
+        .iter()
+        .filter(|m| m.version < 7)
+        .cloned()
+        .collect();
+    assert_eq!(previous.len(), 6, "migrations before the instance column");
+    before.migrations = previous.into();
+    before.run(&mut db).await.unwrap();
+    let actor = "'idn_00000000000000000000000000', 'system'";
+    for statement in [
+        "INSERT INTO tenants (id, slug, created_at_ms) VALUES ('ten_00000000000000000000000001', 'old', 1)".to_owned(),
+        format!("INSERT INTO repositories (tenant_id, id, name, default_branch, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind) VALUES ('ten_00000000000000000000000001', 'rep_00000000000000000000000001', 'old', 'refs/heads/main', 'ready', 1, {actor}, 1, {actor})"),
+        format!("INSERT INTO generations (tenant_id, repository_id, number, backend_id, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind) VALUES ('ten_00000000000000000000000001', 'rep_00000000000000000000000001', 1, 'ten_00000000000000000000000001/rep_00000000000000000000000001/g1', 'active', 1, {actor}, 1, {actor})"),
+    ] {
+        sqlx::query(&statement).execute(&mut db).await.unwrap();
+    }
+    let store = cambium_store::PostgresStore::open(&url, TokenSettings::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        store
+            .generation_instance(
+                &"ten_00000000000000000000000001".parse().unwrap(),
+                &"rep_00000000000000000000000001".parse().unwrap(),
+                1
+            )
+            .await
+            .unwrap(),
+        "default"
+    );
+    let collation: Option<String> = sqlx::query_scalar(
+        "SELECT collation_name::text FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'generations' AND column_name = 'instance'",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(collation.as_deref(), Some("C"));
+    store.close().await;
     db.close().await.unwrap();
     sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
         .execute(&mut admin)
