@@ -39,6 +39,16 @@ The decision has two parts. The **invariants** are decided by this ADR. The
 meet them; the ADR that implements migration confirms or amends it and must
 keep every invariant. The two-instance evidence records what was tested.
 
+Several invariants change rules of earlier ADRs while a move is pending: which
+expiries a compaction marks reclaimed
+([ADR-0009](0009-ephemeral-branch-reclamation.md),
+[ADR-0013](0013-sealed-generation-reclamation.md)), the kinds of internal
+grant and what the generation sweeper may delete (ADR-0009), and who uses
+`refs/cambium/` ([ADR-0008](0008-git-traffic-authorization.md), ADR-0009).
+No move can be pending until migration is implemented, so these invariants
+bind that work: the implementing ADR amends ADR-0008, ADR-0009 and ADR-0013
+accordingly.
+
 ### Invariants
 
 1. **Mapping.** Each side of a move is recorded as a backend instance and an
@@ -65,16 +75,19 @@ keep every invariant. The two-instance evidence records what was tested.
    is held, no client write, API write, branch creation, compaction or
    Cambium writer other than this migration changes the repository. The
    transaction that sets it also checks that no ref-creation receipt is
-   pending and that no compaction exists that has not completed, through the
-   deletion of its old generation and the marking of its expiries, so these
-   exclude each other durably, not only in one process. Compaction may run
+   pending and that every compaction has aborted or completed, so these
+   exclude each other durably, not only in one process. A compaction has
+   completed when its old generation is deleted and the expiries that
+   invariant 4 lets it mark are marked. Compaction may run
    during the bulk copy. From the gate until the source is retired or the
    move is aborted, none runs.
 4. **Expiry accounting.** The migration record stores the time its first bulk
    fetch began, persisted before that fetch starts. While the move is pending,
    nothing marks reclaimed an expiry recorded after that time, including a
    compaction of the source: the expired branch's objects may already be in
-   the destination.
+   the destination. These held expiries do not count toward the automatic
+   compaction triggers or overdue reporting while the move is pending; an
+   operator can still start a compaction by hand.
 5. **Gate length.** The bulk copy and its full verification happen before the
    gate. On the normal path the gate covers only the changes made since the
    last verified bulk snapshot, so its length depends on how much was written
@@ -134,9 +147,9 @@ keep every invariant. The two-instance evidence records what was tested.
       clients may have changed since release, take no part;
     - a matched backup that includes the destination exists.
 
-    If that comparison fails, the source is kept and the operator alerted;
-    missing objects are copied from the sealed source by object ID under a
-    new intent-logged grant, and the full comparison runs again. The backup
+    If that comparison fails, the source is kept, the operator is alerted
+    and the move stays pending; the implementing ADR defines how it is
+    repaired, ending with the full comparison. The backup
     taken before the move protects against losing state before the switch;
     after it, the sealed source is the rollback copy. No sweeper deletes
     either incarnation or the migration's refs while the move is pending.
@@ -198,12 +211,12 @@ replace the adapter's attestation in invariant 11.
 With `SRC_GIT` and `DST_GIT` set to these two Git endpoints, run in a new
 private working directory with no Git object alternates, shallow clones or
 shared object cache. The commands use Bash and network clones and ignore the
-user's Git configuration and environment, so the job adds credentials as a `-c
-http.extraHeader=...` option on each command. Credentials in a URL would be kept
-in the mirror's configuration. The refspec creates exactly the named refs in the
-empty destination. In a bulk pass of a migration, `refs/cambium/` is excluded on
-both sides. The retirement comparison starts from the pins instead, as in
-invariant 13.
+user's Git configuration and environment, so the job adds credentials before the
+subcommand of each command, as in `git -c http.extraHeader=... clone`. After the
+subcommand, or in a URL, they would be kept in the mirror's configuration. The
+refspec creates exactly the named refs in the empty destination. In a bulk pass
+of a migration, `refs/cambium/` is excluded on both sides. The retirement
+comparison starts from the pins instead, as in invariant 13.
 
 ```bash
 set -euo pipefail
@@ -290,7 +303,9 @@ disposable server configuration.
   destination until its next compaction. Reclamation is delayed by the length
   of the move. A compaction run during the bulk copy, for example to purge a
   secret pushed by mistake, does not purge the destination; the destination
-  needs its own compaction after retirement.
+  needs its own compaction after retirement. If the move is aborted instead,
+  the held expiries stay unreclaimed in the source until its next
+  compaction, and so does the block on pushing their branch names.
 - Retirement needs a restart of the destination backend's nodes and a matched
   backup. With today's cold [backup procedure](../backup.md), both stop the
   deployment, so operators batch several moves into one retirement.
