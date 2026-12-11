@@ -4,6 +4,7 @@
 //! offers. With `--json`, standard output is exactly the API's response body.
 
 use std::{
+    error::Error,
     ffi::OsString,
     io::{Read, Write},
     path::PathBuf,
@@ -91,7 +92,30 @@ where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
 {
-    let catalog = Catalog::english();
+    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .find(|value| !value.is_empty());
+    run_with_locale(
+        args,
+        environment,
+        io,
+        locale.as_deref().and_then(|v| v.to_str()).unwrap_or("en"),
+    )
+    .await
+}
+
+/// Run with an explicit locale, for callers that supply their own environment.
+pub async fn run_with_locale<I, T>(
+    args: I,
+    environment: Environment,
+    io: Io<'_>,
+    locale: &str,
+) -> i32
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
     let cli = match Cli::try_parse_from(args) {
         Ok(cli) => cli,
         Err(error) => {
@@ -104,6 +128,7 @@ where
             return exit::SUCCESS;
         }
     };
+    let catalog = Catalog::new(if cli.json { "en" } else { locale });
     let url = cli
         .url
         .clone()
@@ -118,7 +143,6 @@ where
         }
     };
     let client = Client {
-        http: reqwest::Client::new(),
         url,
         token,
         json: cli.json,
@@ -156,7 +180,6 @@ fn token(cli: &Cli, environment: &Environment, catalog: &Catalog) -> Result<Stri
 }
 
 struct Client {
-    http: reqwest::Client,
     url: String,
     token: String,
     json: bool,
@@ -188,10 +211,7 @@ impl Client {
             let _ = writeln!(
                 io.stderr,
                 "{}",
-                self.catalog.format(
-                    "invalid-input",
-                    &[("reason", "operation names are lowercase snake_case")]
-                )
+                self.catalog.format("invalid-operation-name", &[])
             );
             return exit::USAGE;
         }
@@ -203,16 +223,7 @@ impl Client {
             }
         };
         let endpoint = format!("{}/v1/operations/{operation}", self.url);
-        let mut request = self
-            .http
-            .post(&endpoint)
-            .bearer_auth(&self.token)
-            .header("content-type", "application/json")
-            .body(input.to_string());
-        if let Some(key) = idempotency_key {
-            request = request.header("idempotency-key", key);
-        }
-        match self.send(request, &endpoint).await {
+        match self.send(&endpoint, input, idempotency_key).await {
             Ok(answer) => self.report(answer, &endpoint, io, |body| body),
             Err(message) => {
                 let _ = writeln!(io.stderr, "{message}");
@@ -223,13 +234,8 @@ impl Client {
 
     async fn operations(&self, io: Io<'_>) -> i32 {
         let endpoint = format!("{}/mcp", self.url);
-        let request = self
-            .http
-            .post(&endpoint)
-            .bearer_auth(&self.token)
-            .header("content-type", "application/json")
-            .body(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).to_string());
-        let answer = match self.send(request, &endpoint).await {
+        let input = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+        let answer = match self.send(&endpoint, input, None).await {
             Ok(answer) => answer,
             Err(message) => {
                 let _ = writeln!(io.stderr, "{message}");
@@ -266,18 +272,41 @@ impl Client {
 
     async fn send(
         &self,
-        request: reqwest::RequestBuilder,
         endpoint: &str,
+        input: Value,
+        idempotency_key: Option<&str>,
     ) -> Result<Answer, String> {
         let unreachable = |error: reqwest::Error| {
-            self.catalog.format(
-                "unreachable",
-                &[
-                    ("url", endpoint),
-                    ("reason", &error.without_url().to_string()),
-                ],
-            )
+            let error = error.without_url();
+            let mut reason = error.to_string();
+            let mut source = error.source();
+            while let Some(cause) = source {
+                // Nested reqwest errors may include the Location header's URL.
+                if !cause.is::<reqwest::Error>() {
+                    reason.push_str(": ");
+                    reason.push_str(&cause.to_string());
+                }
+                source = cause.source();
+            }
+            self.catalog
+                .format("unreachable", &[("url", endpoint), ("reason", &reason)])
         };
+        let builder = reqwest::Client::builder();
+        let builder = if reqwest::Url::parse(endpoint).is_ok_and(|url| url.scheme() == "https") {
+            builder.https_only(true)
+        } else {
+            // Plain HTTP keeps its original redirect behavior and needs no CA store.
+            builder.tls_built_in_root_certs(false)
+        };
+        let http = builder.build().map_err(unreachable)?;
+        let mut request = http
+            .post(endpoint)
+            .bearer_auth(&self.token)
+            .header("content-type", "application/json")
+            .body(input.to_string());
+        if let Some(key) = idempotency_key {
+            request = request.header("idempotency-key", key);
+        }
         let response = request.send().await.map_err(unreachable)?;
         let status = response.status().as_u16();
         let replayed = response
@@ -386,7 +415,7 @@ fn read_input(
             let mut text = String::new();
             stdin
                 .read_to_string(&mut text)
-                .map_err(|_| catalog.format("unreadable-input", &[("source", "standard input")]))?;
+                .map_err(|_| catalog.format("unreadable-stdin", &[]))?;
             text
         }
         Some(value) => match value.strip_prefix('@') {
@@ -398,7 +427,7 @@ fn read_input(
     let value: Value = serde_json::from_str(&text)
         .map_err(|error| catalog.format("invalid-input", &[("reason", &error.to_string())]))?;
     if !value.is_object() {
-        return Err(catalog.format("invalid-input", &[("reason", "expected an object")]));
+        return Err(catalog.format("expected-object", &[]));
     }
     Ok(value)
 }

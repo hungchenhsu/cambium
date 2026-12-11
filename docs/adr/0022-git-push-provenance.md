@@ -1,7 +1,7 @@
 # ADR-0022: Attest the pusher of a landed Git ref update
 
-- **Status:** Proposed
-- **Date:** 2026-11-20
+- **Status:** Accepted
+- **Date:** 2026-11-20 (accepted 2026-12-10)
 
 ## Context
 
@@ -32,7 +32,7 @@ uses user notifications for best-effort branch activity.
 
 ## Decision
 
-Recommend the second option for optional, read-only history. Present a row as
+Adopt the second option for optional, read-only history. Present a row as
 “identity X pushed this ref from A to B in generation G.” Keep the existing commit-provenance
 lookup scoped to API writes. Pushing a ref creates no human approval, model
 claim, session claim or attestation about the author of any reachable commit.
@@ -55,7 +55,7 @@ claim, session claim or attestation about the author of any reachable commit.
   batch length on duplicate delivery. A conflicting batch raises an internal
   integrity diagnostic and does not overwrite the original. The sequence
   A→B, B→A, A→B from three accepted pushes has three distinct attempt IDs.
-- The proposed history writer records the grant that admitted the landed
+- The history writer records the grant that admitted the landed
   update. A token expiring or being revoked after the update does not change
   who pushed it. Recording this fact must never grant fresh repository access.
   Use a signed notification and its bound historical context for this separate
@@ -88,4 +88,4 @@ Before implementation is accepted, exercise a partly refused multi-ref push,
 a signed duplicate after a lost database acknowledgement, A→B→A→B, tag and ref
 deletion, revocation between landing and observation, and internal compaction.
 Verify that existing commit provenance and Git object IDs survive unchanged.
-This proposal introduces no hook schema, metadata migration or public operation.
+This decision introduces no hook schema, metadata migration or public operation.

@@ -9,3 +9,4 @@ __pycache__/
 /.cambium-demo/
 /.cambium-bootstrap.json
 /.venv-demo/
+/.gitea-handoff*.json

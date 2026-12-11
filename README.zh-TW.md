@@ -17,6 +17,8 @@ docker compose up --build -d --wait
 
 [Quickstart](docs/quickstart.md) 會建立租戶，並執行 MCP agent：不 checkout 就寫入、讓實驗分支到期、驗證儲存回收，再 clone 保留下來的 commit。只有 API 與 Git 會發布到主機的 loopback port。目前尚未發布 container images；指令會從釘選的原始碼建置。
 
+已經在用程式碼託管平台了嗎？請見[如何將 agent 的 commit 交給 Gitea 供人審查](docs/gitea-handoff.md)。
+
 ## 為什麼需要 Cambium
 
 agent 建立 repo、分支和 commit 的速度，超過 git 託管服務當初的設計。現有的開源 server 分成兩類，各自只滿足大量 agent 的部分需求：

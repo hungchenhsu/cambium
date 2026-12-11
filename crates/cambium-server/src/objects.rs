@@ -134,7 +134,8 @@ impl GitObjects<'_> {
     ) -> Result<(TreeEntry, Vec<u8>), BackendError> {
         validate_path(path)?;
         let components: Vec<_> = path.split(|byte| *byte == b'/').collect();
-        if components.len() > MAX_DEPTH {
+        // The leaf is a file entry in its parent tree. Only directories add depth.
+        if components.len() > MAX_DEPTH + 1 {
             return Err(invalid("path", "Path exceeds the traversal limit"));
         }
         let mut tree = self.root_tree(revision).await?;
@@ -239,7 +240,17 @@ pub fn collisions(entries: &[TreeEntry]) -> Vec<Vec<Vec<u8>>> {
     let mut groups: BTreeMap<String, Vec<Vec<u8>>> = BTreeMap::new();
     for entry in entries {
         if let Ok(path) = std::str::from_utf8(&entry.path) {
-            let key = path.nfc().flat_map(char::to_lowercase).collect::<String>();
+            let key = if path.is_ascii() {
+                path.to_ascii_lowercase()
+            } else {
+                // Canonical caseless matching decomposes before full case folding.
+                // NFC yields an equivalent key and retains the existing group ordering.
+                let decomposed: String = path.nfd().collect();
+                unicase::UniCase::unicode(decomposed)
+                    .to_folded_case()
+                    .nfc()
+                    .collect()
+            };
             groups.entry(key).or_default().push(entry.path.clone());
         }
     }

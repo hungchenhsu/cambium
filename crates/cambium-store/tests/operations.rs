@@ -1,20 +1,19 @@
 use cambium_protocol::{ErrorCode, RequestId};
 use cambium_store::{
-    Bootstrap, SqliteStore, Store, TokenHash, TokenSettings,
-    operations::{Claim, Completion, OperationKey, OperationsStore},
+    Bootstrap, StoreError, TokenHash, TokenSettings,
+    operations::{Claim, Completion, OperationKey},
 };
 use serde_json::json;
-use sqlx::{Connection as _, SqliteConnection, sqlite::SqliteConnectOptions};
+
+mod common;
+use common::TestDatabase;
 
 const NOW: i64 = 1_800_000_000_000;
 
 #[tokio::test]
 async fn reservations_survive_restart_and_stale_runs_cannot_overwrite_a_retry() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("metadata.sqlite");
-    let store = SqliteStore::open(&path, TokenSettings::default())
-        .await
-        .unwrap();
+    let database = TestDatabase::new().await;
+    let store = database.open(TokenSettings::default()).await;
     let principal = store
         .deployment_bootstrap(
             &Bootstrap {
@@ -78,9 +77,7 @@ async fn reservations_survive_restart_and_stale_runs_cannot_overwrite_a_retry() 
     );
     store.close().await;
 
-    let store = SqliteStore::open(&path, TokenSettings::default())
-        .await
-        .unwrap();
+    let store = database.open(TokenSettings::default()).await;
     store.deployment_recover_operations(NOW + 4).await.unwrap();
     let second = match store
         .claim_operation(&principal, &key, NOW + 5)
@@ -151,25 +148,14 @@ async fn reservations_survive_restart_and_stale_runs_cannot_overwrite_a_retry() 
         .deployment_purge_expired_responses(NOW + 86_400_001)
         .await
         .unwrap();
-    let mut database = SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&path))
-        .await
-        .unwrap();
-    let remaining: i64 = sqlx::query_scalar("SELECT count(*) FROM idempotency")
-        .fetch_one(&mut database)
-        .await
-        .unwrap();
+    let (remaining, _) = database.response_counts().await;
     assert_eq!(remaining, 0);
 }
 
 #[tokio::test]
 async fn a_key_and_tombstoned_repository_remain_scoped_to_their_tenant() {
-    let directory = tempfile::tempdir().unwrap();
-    let store = SqliteStore::open(
-        directory.path().join("metadata.sqlite"),
-        TokenSettings::default(),
-    )
-    .await
-    .unwrap();
+    let database = TestDatabase::new().await;
+    let store = database.open(TokenSettings::default()).await;
     let mut users = Vec::new();
     for (slug, byte) in [("a", 1), ("b", 2)] {
         users.push(
@@ -244,4 +230,91 @@ async fn a_key_and_tombstoned_repository_remain_scoped_to_their_tenant() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn failed_response_cleanup_rolls_back_both_deletions() {
+    let database = TestDatabase::new().await;
+    let store = database.open(TokenSettings::default()).await;
+    let user = store
+        .deployment_bootstrap(
+            &Bootstrap {
+                tenant_slug: "cleanup".into(),
+                human_name: "Operator".into(),
+                token_hash: TokenHash([1; 32]),
+                expires_at_ms: NOW + 172_800_000,
+            },
+            NOW,
+        )
+        .await
+        .unwrap();
+    let key = OperationKey {
+        key: "completed".into(),
+        fingerprint: [3; 32],
+    };
+    let Claim::Run { run_id, .. } = store.claim_operation(&user, &key, NOW).await.unwrap() else {
+        panic!("expected a fresh reservation");
+    };
+    store
+        .finish_operation(
+            &user,
+            &key,
+            &run_id,
+            Some(&Completion {
+                status: 200,
+                encrypted_response: "opaque-envelope".into(),
+            }),
+            NOW,
+        )
+        .await
+        .unwrap();
+    let repo = store
+        .reserve_repository(&user, "project", "refs/heads/main", NOW)
+        .await
+        .unwrap();
+    store
+        .finish_repository_creation(&user.tenant_id, &repo.id, NOW)
+        .await
+        .unwrap();
+    let copy = store
+        .start_compaction(&user.tenant_id, &repo.id, Some(&user), None, NOW)
+        .await
+        .unwrap();
+    store
+        .mint_copy_token(&copy.new_backend_id(), TokenHash([2; 32]), NOW)
+        .await
+        .unwrap();
+
+    database
+        .execute(
+            "CREATE TRIGGER interrupt_cleanup BEFORE DELETE ON internal_tokens
+             BEGIN SELECT RAISE(ABORT, 'injected storage failure'); END",
+            "CREATE FUNCTION interrupt_cleanup() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN RAISE EXCEPTION 'injected storage failure'; END; $$;
+             CREATE TRIGGER interrupt_cleanup BEFORE DELETE ON internal_tokens
+             FOR EACH ROW EXECUTE FUNCTION interrupt_cleanup()",
+        )
+        .await;
+    let deadline = NOW + 86_400_000;
+    let failure = store
+        .deployment_purge_expired_responses(deadline)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(failure, StoreError::Database(sqlx::Error::Database(ref error))
+        if error.message() == "injected storage failure"),
+        "{failure:?}"
+    );
+    assert_eq!(database.response_counts().await, (1, 1));
+    database
+        .execute(
+            "DROP TRIGGER interrupt_cleanup",
+            "DROP TRIGGER interrupt_cleanup ON internal_tokens",
+        )
+        .await;
+    store
+        .deployment_purge_expired_responses(deadline)
+        .await
+        .unwrap();
+    assert_eq!(database.response_counts().await, (0, 0));
 }
