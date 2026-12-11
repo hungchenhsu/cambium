@@ -19,10 +19,12 @@ Each ADR records one decision: its context, the decision itself, and its consequ
 | [0013](0013-sealed-generation-reclamation.md) | Seal an old generation before final reconciliation | Accepted; amends 0006, 0007, and 0009 |
 | [0014](0014-encrypted-idempotency-responses.md) | Encrypted idempotency responses | Accepted; amends 0010 and 0011 |
 | [0015](0015-durable-ref-creation-receipts.md) | Durable receipts for ref creation | Accepted; amends 0006, 0007, and 0009 |
-
 | [0016](0016-multiple-rescue-values.md) | Preserve every conflicting late value | Accepted; amends 0009 |
 | [0017](0017-durable-reconciliation-progress.md) | Persist reconciliation progress before backend mutations | Accepted; amends 0009 and 0013 |
 | [0018](0018-commit-provenance.md) | Provenance on commits written through the API | Accepted |
 | [0019](0019-cli.md) | A thin command-line client | Accepted |
+| [0020](0020-postgres-store.md) | The first Postgres metadata store keeps one writer | Accepted; amends 0010 |
+| [0021](0021-cli-tls.md) | TLS for the CLI | Accepted; amends 0019 |
+| [0022](0022-git-push-provenance.md) | Attest the pusher of a landed Git ref update | Accepted |
 
 New ADRs use the next number and the sections Status, Date, Context, Decision, and Consequences.

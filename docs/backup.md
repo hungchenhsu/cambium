@@ -9,7 +9,10 @@ cannot be restored.
 This procedure takes a **cold** backup of the local compose deployment
 ([quickstart](quickstart.md)). Both services stop while their volumes are
 archived, so the archives are consistent with each other. Online backup is not
-supported yet.
+supported yet. The compose deployment uses SQLite; a deployment that keeps its
+metadata in Postgres must back up that database with Postgres tools, stopped at
+the same point as the backend, together with the deployment directory's keys
+and `postgres-url` file.
 
 ## What is backed up
 
