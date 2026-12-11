@@ -248,7 +248,7 @@ async fn run_command(
             let hooks = Arc::new(HookAdapter::new(
                 keys,
                 &config.hook_endpoint,
-                Arc::new(Policy { app: app.clone() }),
+                Arc::new(Policy::new(app.clone())),
             )?);
             let hook_listener = tokio::net::TcpListener::bind(config.hooks_listen).await?;
             let public_listener = tokio::net::TcpListener::bind(config.api_listen).await?;

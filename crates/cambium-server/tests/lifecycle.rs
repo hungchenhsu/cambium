@@ -400,7 +400,7 @@ async fn ephemeral_ownership_survives_lost_replies_expiry_and_name_reuse() {
             error(call(&app, &reader, name, input).await, "permission_denied");
         }
     }
-    let policy = Policy { app: app.clone() };
+    let policy = Policy::new(app.clone());
     let grant = policy
         .authorize(&GitRequest {
             path: "/a/project.git".into(),
@@ -934,7 +934,7 @@ async fn signed_internal_copies_are_scoped_revoked_and_free_old_layer_files() {
     );
     application.compaction.drain_ms = 0;
     let app = Arc::new(application);
-    let policy = Arc::new(Policy { app: app.clone() });
+    let policy = Arc::new(Policy::new(app.clone()));
     let adapter = Arc::new(
         HookAdapter::new(vec![signing.verifying_key()], &endpoint, policy.clone()).unwrap(),
     );

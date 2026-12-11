@@ -1,6 +1,7 @@
 //! ADR-0026: every backend call goes to the instance recorded for the
 //! generation it names, and a generation on an instance the process does not
-//! have answers `backend_unavailable`.
+//! have answers `backend_unavailable`. A hook acts only on generations on the
+//! instance whose key signed it.
 
 #[path = "common/metadata.rs"]
 mod metadata;
@@ -11,10 +12,14 @@ use std::{
 };
 
 use async_trait::async_trait;
+use cambium_backend::git_policy::{GitCommand, GitDenial, GitOperation, GitPolicy, GitRequest};
 use cambium_backend::*;
+use cambium_backend_enroute::CopyCredentials as _;
 use cambium_protocol::ObjectId;
 use cambium_server::{
     backends::Backends,
+    git_policy::Policy,
+    internal_copy::CopyTokens,
     secrets::{new_token, token_hash},
     service::{App, Clock, Reply},
 };
@@ -189,7 +194,7 @@ async fn backend_calls_follow_the_generation_instance() {
     let metadata = TestMetadata::new().await;
     let store = metadata.open().await;
     let secret = new_token().unwrap();
-    store
+    let principal = store
         .deployment_bootstrap(
             &Bootstrap {
                 tenant_slug: "acme".into(),
@@ -218,7 +223,7 @@ async fn backend_calls_follow_the_generation_instance() {
     };
     let first = app();
     let mut ids = BTreeMap::new();
-    for name in ["home", "moved", "lost"] {
+    for name in ["home", "moved", "lost", "copied"] {
         let created = success(
             call(
                 &first,
@@ -243,12 +248,13 @@ async fn backend_calls_follow_the_generation_instance() {
     };
     assert_eq!(
         default.calls(),
-        ["home", "moved", "lost"].map(|name| format!("create {}", generation(name)))
+        ["home", "moved", "lost", "copied"].map(|name| format!("create {}", generation(name)))
     );
     assert!(east.calls().is_empty());
 
     place(&metadata, &ids["moved"], "east").await;
     place(&metadata, &ids["lost"], "gone").await;
+    place(&metadata, &ids["copied"], "east").await;
     // The first process cached its routes when it created the repositories.
     let id = |name: &str| -> BackendRepositoryId { generation(name).try_into().unwrap() };
     let cached = first.backend_for(&id("moved")).await.unwrap();
@@ -258,6 +264,145 @@ async fn backend_calls_follow_the_generation_instance() {
     let second = app();
     let routed = second.backend_for(&id("moved")).await.unwrap();
     assert!(Arc::ptr_eq(&routed, &(east.clone() as Arc<dyn Backend>)));
+
+    // A hook answers only for generations on the instance whose key signed it.
+    let hooks = |instance: &str| Policy::for_instance(second.clone(), instance);
+    let request = |name: &str| GitRequest {
+        path: format!("/acme/{name}.git"),
+        headers: vec![(
+            "authorization".into(),
+            format!("Bearer {secret}").into_bytes(),
+        )],
+        operation: GitOperation::Read,
+    };
+    for (instance, name, allowed) in [
+        ("default", "home", true),
+        ("east", "home", false),
+        ("east", "moved", true),
+        ("default", "moved", false),
+    ] {
+        match hooks(instance).authorize(&request(name)).await {
+            Ok(grant) => {
+                assert!(allowed, "{instance} authorized {name}");
+                assert_eq!(grant.repository, id(name));
+                // The grant's context does not carry over to another instance.
+                let other = if instance == "east" {
+                    "default"
+                } else {
+                    "east"
+                };
+                assert!(matches!(
+                    hooks(other)
+                        .visible_refs(&grant.context, &grant.repository, &[])
+                        .await,
+                    Err(GitDenial::NotFound)
+                ));
+                assert!(
+                    hooks(instance)
+                        .visible_refs(&grant.context, &grant.repository, &[])
+                        .await
+                        .is_ok()
+                );
+            }
+            Err(denial) => {
+                assert!(!allowed, "{instance} refused {name}: {denial:?}");
+                assert!(matches!(denial, GitDenial::NotFound));
+            }
+        }
+    }
+    assert!(matches!(
+        Policy::new(second.clone())
+            .authorize(&request("moved"))
+            .await,
+        Err(GitDenial::NotFound)
+    ));
+
+    // Every hook call refuses a client context from another instance, before
+    // any effect.
+    let home = hooks("default").authorize(&request("home")).await.unwrap();
+    let push = [GitCommand {
+        name: "refs/heads/main".into(),
+        old: None,
+        new: Some("1".repeat(40).parse().unwrap()),
+        force: false,
+    }];
+    assert!(matches!(
+        hooks("east")
+            .pre_receive(&home.context, &home.repository, &push)
+            .await,
+        Err(GitDenial::NotFound)
+    ));
+    assert!(matches!(
+        hooks("east")
+            .post_receive(&home.context, &home.repository, &push)
+            .await,
+        Err(GitDenial::NotFound)
+    ));
+    // The context is unsigned bytes that the backend echoes, so it cannot
+    // point one repository's grant at another repository's generation.
+    let mut forged: Value = serde_json::from_slice(&home.context).unwrap();
+    forged["backend_id"] = json!(id("moved").as_str());
+    let forged = serde_json::to_vec(&forged).unwrap();
+    for policy in [hooks("east"), hooks("default")] {
+        assert!(matches!(
+            policy.post_receive(&forged, &id("moved"), &push).await,
+            Err(GitDenial::NotFound)
+        ));
+        assert!(matches!(
+            policy.visible_refs(&forged, &id("moved"), &[]).await,
+            Err(GitDenial::NotFound)
+        ));
+    }
+
+    // Internal copy grants follow the destination generation's instance.
+    store
+        .start_compaction(
+            &principal.tenant_id,
+            &ids["copied"].parse().unwrap(),
+            Some(&principal),
+            None,
+            NOW,
+        )
+        .await
+        .unwrap();
+    let destination: BackendRepositoryId = generation("copied")
+        .replace("/g1", "/g2")
+        .try_into()
+        .unwrap();
+    let copy = CopyTokens {
+        store: store.clone(),
+        clock: Arc::new(FixedClock),
+    }
+    .for_copy(&destination, &[])
+    .await
+    .unwrap();
+    let copying = GitRequest {
+        path: format!("/{}.git", destination.as_str()),
+        headers: vec![(
+            "authorization".into(),
+            format!("Bearer {copy}").into_bytes(),
+        )],
+        operation: GitOperation::Write,
+    };
+    assert!(matches!(
+        hooks("default").authorize(&copying).await,
+        Err(GitDenial::NotFound)
+    ));
+    let grant = hooks("east").authorize(&copying).await.unwrap();
+    assert_eq!(grant.repository, destination);
+    assert!(matches!(
+        hooks("default")
+            .pre_receive(&grant.context, &destination, &push)
+            .await,
+        Err(GitDenial::NotFound)
+    ));
+    assert_eq!(
+        hooks("east")
+            .pre_receive(&grant.context, &destination, &push)
+            .await
+            .unwrap(),
+        [None]
+    );
     // A call that names generations on two instances is refused.
     let refused = second
         .same_instance(&id("home"), &id("moved"))
@@ -299,7 +444,7 @@ async fn backend_calls_follow_the_generation_instance() {
         lost.body["error"]["code"], "backend_unavailable",
         "{lost:?}"
     );
-    assert_eq!(default.calls().len(), 4);
+    assert_eq!(default.calls().len(), 5);
     assert_eq!(east.calls().len(), 1);
     assert!(Backends::new(BTreeMap::new()).is_err());
     // Backend IDs come from the store, so an ID with no generation record is

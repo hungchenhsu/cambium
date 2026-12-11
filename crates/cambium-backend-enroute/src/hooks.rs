@@ -23,24 +23,50 @@ pub enum HookError {
     TooLarge,
     #[error("git policy unavailable")]
     Unavailable,
+    #[error("hook key {0} is configured for more than one instance")]
+    SharedKey(String),
+}
+
+/// The hook keys of one backend instance and the policy that answers its calls
+/// (ADR-0026). A call is attributed to the instance whose key signed it.
+pub struct HookSigner {
+    pub keys: Vec<signature::VerifyingKey>,
+    pub policy: Arc<dyn GitPolicy>,
 }
 
 pub struct HookAdapter {
-    keys: Vec<signature::VerifyingKey>,
+    signers: Vec<HookSigner>,
     authority: String,
     path: String,
-    policy: Arc<dyn GitPolicy>,
 }
 
 impl HookAdapter {
+    /// One signer, as for a single backend instance.
     pub fn new(
         keys: Vec<signature::VerifyingKey>,
         endpoint: &str,
         policy: Arc<dyn GitPolicy>,
     ) -> Result<Self, HookError> {
+        Self::with_signers(vec![HookSigner { keys, policy }], endpoint)
+    }
+
+    /// Every signer needs a key, and a key ID belongs to exactly one signer,
+    /// so a signed call has at most one policy. One signer may list a key
+    /// twice, as a rotation list can.
+    pub fn with_signers(signers: Vec<HookSigner>, endpoint: &str) -> Result<Self, HookError> {
+        if signers.is_empty() || signers.iter().any(|signer| signer.keys.is_empty()) {
+            return Err(HookError::InvalidRequest);
+        }
+        let mut owners = std::collections::HashMap::new();
+        for (index, signer) in signers.iter().enumerate() {
+            for key in &signer.keys {
+                if *owners.entry(key.keyid().to_owned()).or_insert(index) != index {
+                    return Err(HookError::SharedKey(key.keyid().to_owned()));
+                }
+            }
+        }
         let url = url::Url::parse(endpoint).map_err(|_| HookError::InvalidRequest)?;
-        if keys.is_empty()
-            || !matches!(url.scheme(), "http" | "https")
+        if !matches!(url.scheme(), "http" | "https")
             || url.host_str().is_none()
             || !url.username().is_empty()
             || url.password().is_some()
@@ -51,10 +77,9 @@ impl HookAdapter {
         }
         let authority = url[url::Position::BeforeHost..url::Position::AfterPort].to_owned();
         Ok(Self {
-            keys,
+            signers,
             authority,
             path: url.path().to_owned(),
-            policy,
         })
     }
 
@@ -74,18 +99,19 @@ impl HookAdapter {
         if method != "POST" || authority != self.authority || path != self.path {
             return Err(HookError::Signature);
         }
-        signature::verify(
-            &self.keys,
-            &signature::Covered {
-                method,
-                authority,
-                path,
-                body,
-            },
-            headers,
-            now,
-        )
-        .map_err(|_| HookError::Signature)?;
+        let covered = signature::Covered {
+            method,
+            authority,
+            path,
+            body,
+        };
+        // Key IDs are unique across signers, so at most one signer verifies.
+        let policy = &self
+            .signers
+            .iter()
+            .find(|signer| signature::verify(&signer.keys, &covered, headers, now).is_ok())
+            .ok_or(HookError::Signature)?
+            .policy;
         let request = wire::HookRequest::decode(body).map_err(|_| HookError::InvalidRequest)?;
         use wire::{hook_request::Call, hook_response::Answer};
         let answer = match request.call.ok_or(HookError::InvalidRequest)? {
@@ -95,8 +121,7 @@ impl HookAdapter {
                     Ok(wire::Access::Write) => GitOperation::Write,
                     _ => return Err(HookError::InvalidRequest),
                 };
-                let result = self
-                    .policy
+                let result = policy
                     .authorize(&GitRequest {
                         path: request.repo_path,
                         operation,
@@ -141,8 +166,7 @@ impl HookAdapter {
             }
             Call::VisibleRefs(request) => {
                 let repository = repository(request.repo)?;
-                let visible = self
-                    .policy
+                let visible = policy
                     .visible_refs(&request.context, &repository, &request.refnames)
                     .await
                     .map_err(|_| HookError::Unavailable)?;
@@ -154,8 +178,7 @@ impl HookAdapter {
             Call::PreReceive(request) => {
                 let repository = repository(request.repo)?;
                 let commands = commands(request.commands)?;
-                let verdicts = self
-                    .policy
+                let verdicts = policy
                     .pre_receive(&request.context, &repository, &commands)
                     .await
                     .map_err(|_| HookError::Unavailable)?;
@@ -179,7 +202,7 @@ impl HookAdapter {
             }
             Call::PostReceive(request) => {
                 let repository = repository(request.repo)?;
-                self.policy
+                policy
                     .post_receive(&request.context, &repository, &commands(request.commands)?)
                     .await
                     .map_err(|_| HookError::Unavailable)?;

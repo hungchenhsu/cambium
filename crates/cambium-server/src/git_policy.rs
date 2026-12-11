@@ -29,11 +29,40 @@ enum Context {
     Copy(cambium_store::compaction::CopyToken),
 }
 
+/// Answers the hooks of one backend instance: the instance whose key signed
+/// the call (ADR-0026).
 pub struct Policy {
     pub app: Arc<App>,
+    instance: String,
 }
 
 impl Policy {
+    /// The policy for the single instance named `default`.
+    pub fn new(app: Arc<App>) -> Self {
+        Self::for_instance(app, crate::backends::DEFAULT_INSTANCE)
+    }
+
+    pub fn for_instance(app: Arc<App>, instance: &str) -> Self {
+        Self {
+            app,
+            instance: instance.to_owned(),
+        }
+    }
+
+    /// A hook may act only on a generation recorded on its signer's instance.
+    /// The caller has already checked the token and the repository.
+    async fn on_this_instance(&self, repository: &BackendRepositoryId) -> Result<(), GitDenial> {
+        let instance = self
+            .app
+            .instance_for(repository)
+            .await
+            .map_err(|e| denial(e.code))?;
+        if instance != self.instance {
+            return Err(GitDenial::NotFound);
+        }
+        Ok(())
+    }
+
     async fn internal_context(
         &self,
         bytes: &[u8],
@@ -60,6 +89,7 @@ impl Policy {
         {
             return Err(GitDenial::NotFound);
         }
+        self.on_this_instance(repository).await?;
         Ok(true)
     }
 
@@ -80,6 +110,14 @@ impl Policy {
         if &context.backend_id != repository {
             return Err(GitDenial::NotFound);
         }
+        // The context is unsigned bytes the backend echoes back. Bind the
+        // generation it names to the repository it authorizes, so a context
+        // cannot point one repository's grant at another's generation.
+        match crate::backends::generation_of(repository) {
+            Some((tenant, id, _)) if tenant == context.tenant_id && id == context.repository_id => {
+            }
+            _ => return Err(GitDenial::NotFound),
+        }
         let principal = self
             .app
             .store
@@ -97,6 +135,7 @@ impl Policy {
             .authorized_repository(&principal, &context.repository_id, scope)
             .await
             .map_err(|e| denial(e.code))?;
+        self.on_this_instance(repository).await?;
         Ok((context, principal))
     }
 }
@@ -133,6 +172,7 @@ impl GitPolicy for Policy {
                 .clone()
                 .try_into()
                 .map_err(|_| GitDenial::Unavailable)?;
+            self.on_this_instance(&repository).await?;
             let actor = format!("copy:{}", token.compaction_id);
             let context =
                 serde_json::to_vec(&Context::Copy(token)).map_err(|_| GitDenial::Unavailable)?;
@@ -181,6 +221,7 @@ impl GitPolicy for Policy {
             return Err(GitDenial::NotFound);
         }
         let backend_id = backend_id(&repository).map_err(|_| GitDenial::Unavailable)?;
+        self.on_this_instance(&backend_id).await?;
         let context = ClientContext {
             tenant_id: principal.tenant_id,
             token_id: principal.token_id,
