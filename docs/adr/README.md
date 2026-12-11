@@ -28,5 +28,6 @@ Each ADR records one decision: its context, the decision itself, and its consequ
 | [0022](0022-git-push-provenance.md) | Attest the pusher of a landed Git ref update | Accepted |
 | [0023](0023-backend-migration.md) | Preserve Git object identity when moving a repository | Proposed |
 | [0024](0024-apache-only-licensing.md) | One license, Apache-2.0 | Accepted; supersedes 0003 |
+| [0025](0025-order-of-work.md) | Build merge policy before history | Accepted; amends 0001 |
 
 New ADRs use the next number and the sections Status, Date, Context, Decision, and Consequences.

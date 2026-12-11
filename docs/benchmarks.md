@@ -70,8 +70,9 @@ build also needs tools unavailable on the measurement host, including
 
 ## Local measurements
 
-These are local development numbers. The Phase 1b published benchmark remains
-open. All cells below are medians in milliseconds for the same run on an Apple
+These are local development numbers. Publishing a benchmark is optional
+([ADR-0025](adr/0025-order-of-work.md)) and remains open. All cells below
+are medians in milliseconds for the same run on an Apple
 M2 Max (12 logical CPUs, 32 GiB RAM), local disk, Darwin 25.6.0 arm64, Apple Git
 2.54.0. Cambium and Enroute used release builds. The measurement finished on
 2026-12-11T02:01:48 UTC at Cambium commit `634a7a361508`,

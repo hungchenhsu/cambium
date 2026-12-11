@@ -1,7 +1,7 @@
 # cambium
 
 > **Code name, pre-alpha.** The Phase 1a slice includes HTTP/MCP, signed Git authorization, durable idempotency, and ephemeral branches whose unreachable storage is reclaimed. Try the [local container quickstart](docs/quickstart.md); the first source build takes additional time. Production deployment work remains in Phase 1b.
-> The final product name will be chosen before a public launch.
+> The final product name will be chosen before the first published release.
 
 [繁體中文](README.zh-TW.md)
 
@@ -40,7 +40,7 @@ Cambium is that application layer for agent fleets, over storage engines you can
 - provenance
 - merge policy
 
-Server-side history built on derived data comes in Phase 2. Mononoke publishes that capability but describes itself as still in development.
+Server-side history built on derived data comes in Phase 2, after merge policy. Mononoke publishes that capability but describes itself as still in development.
 
 [docs/comparison.md](docs/comparison.md) has the details and sources, as of October 2026.
 
@@ -60,8 +60,10 @@ Server-side history built on derived data comes in Phase 2. Mononoke publishes t
 ## Roadmap
 
 1. **Agent layer.** Phase 1a is a slice you can try in five minutes: tenants and tokens, an API and MCP server, changesets without a checkout, ephemeral branches, and git access, all over Enroute. Phase 1b adds production basics.
-2. **History and scale.** A derived-data index for log, path history, blame, and search, event streams, and a second storage backend.
-3. **Review and merge policy.** Separate human and agent identities, approvals bound to commits, risk tiers, and policy hooks for external review tools.
+2. **Review and merge policy (Phase 3).** Separate human and agent identities, approvals bound to commits, risk tiers, and policy hooks for external review tools.
+3. **History and scale (Phase 2).** A derived-data index for log, path history, blame, and search, event streams, and a second storage backend.
+
+The list is in the order of work. Phase numbers are kept from the original plan ([ADR-0025](docs/adr/0025-order-of-work.md)).
 
 The full checklist is in [ROADMAP.md](ROADMAP.md). All design decisions: [docs/adr](docs/adr/README.md).
 
