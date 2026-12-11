@@ -20,15 +20,17 @@ checkout at the commit you want to measure, run:
 
 ```sh
 python3 scripts/prepare_enroute.py
-(cd target/enroute && cargo build --locked --bin enroute)
-cargo build --locked -p cambium-server --bin cambium
-python3 scripts/benchmark_backends.py --trusted-local-host --runs 9 > target/backend-benchmarks.json
+(cd target/enroute && cargo build --locked --release --bin enroute)
+cargo build --locked --release -p cambium-server --bin cambium
+python3 scripts/benchmark_backends.py --trusted-local-host --runs 9 \
+  --cambium target/release/cambium \
+  --enroute target/enroute/target/release/enroute > target/backend-benchmarks.json
 ```
 
-Both builds above use the debug profile. For another profile, build both with
-that profile and pass the matching executable paths with `--cambium` and
-`--enroute`. Save the JSON alongside the build commands. It contains every
-sample in milliseconds, medians, UTC time, Git version, OS, architecture,
+Without `--cambium` and `--enroute`, the harness uses the debug builds in
+`target/debug` and `target/enroute/target/debug`. Always build both executables
+with the same profile. Save the JSON alongside the build commands. It contains
+every sample in milliseconds, medians, UTC time, Git version, OS, architecture,
 logical CPU count, checkout revision and dirty flag, the source pin and patch
 digest, and the SHA-256 digest of each executable. Record storage, CPU model,
 build profile and other activity when comparing machines. The program emits
@@ -71,13 +73,13 @@ build also needs tools unavailable on the measurement host, including
 These are local development numbers. The Phase 1b published benchmark remains
 open. All cells below are medians in milliseconds for the same run on an Apple
 M2 Max (12 logical CPUs, 32 GiB RAM), local disk, Darwin 25.6.0 arm64, Apple Git
-2.54.0. Cambium and Enroute used debug builds. The measurement finished on
-2026-11-19T16:20:28 UTC at Cambium commit `db497ea80d6b`,
+2.54.0. Cambium and Enroute used release builds. The measurement finished on
+2026-12-11T02:01:48 UTC at Cambium commit `634a7a361508`,
 with pinned Enroute `0.3.0-cambium.2`, nine measured runs per server and one
 warmup per server. Background activity and filesystem caches were uncontrolled.
 
 | Server | Branch (ms) | Write (ms) | Clone (ms) |
 | --- | ---: | ---: | ---: |
-| Cambium over Enroute | 17.56 | 118.73 | 119.13 |
-| Enroute alone | 75.32 | 82.89 | 101.51 |
-| Stock Git daemon | 94.10 | 102.39 | 151.60 |
+| Cambium over Enroute | 8.48 | 43.60 | 53.68 |
+| Enroute alone | 39.70 | 41.58 | 54.17 |
+| Stock Git daemon | 46.66 | 56.83 | 52.56 |
