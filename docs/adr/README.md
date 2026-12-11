@@ -6,7 +6,7 @@ Each ADR records one decision: its context, the decision itself, and its consequ
 | --- | --- | --- |
 | [0001](0001-scope-and-phases.md) | Scope, phases, and deployment models | Accepted |
 | [0002](0002-git-compatible-edge.md) | Git protocol at the edge, storage through pluggable backends | Accepted |
-| [0003](0003-licensing.md) | Licensing | Accepted |
+| [0003](0003-licensing.md) | Licensing | Superseded by 0024 |
 | [0004](0004-agent-first-interfaces.md) | Agent-first interface principles | Accepted |
 | [0005](0005-internationalization.md) | Internationalization | Accepted |
 | [0006](0006-enroute-spike.md) | Enroute 0.3.0 spike results | Accepted |
@@ -27,5 +27,6 @@ Each ADR records one decision: its context, the decision itself, and its consequ
 | [0021](0021-cli-tls.md) | TLS for the CLI | Accepted; amends 0019 |
 | [0022](0022-git-push-provenance.md) | Attest the pusher of a landed Git ref update | Accepted |
 | [0023](0023-backend-migration.md) | Preserve Git object identity when moving a repository | Proposed |
+| [0024](0024-apache-only-licensing.md) | One license, Apache-2.0 | Accepted; supersedes 0003 |
 
 New ADRs use the next number and the sections Status, Date, Context, Decision, and Consequences.

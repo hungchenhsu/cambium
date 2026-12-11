@@ -15,7 +15,6 @@ on:
       - Cargo.lock
       - rust-toolchain.toml
       - LICENSE-APACHE
-      - LICENSE-AGPL
   push:
     branches: [main]
     paths:
@@ -31,7 +30,6 @@ on:
       - Cargo.lock
       - rust-toolchain.toml
       - LICENSE-APACHE
-      - LICENSE-AGPL
   workflow_dispatch:
 
 permissions:

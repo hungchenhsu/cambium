@@ -1,5 +1,4 @@
-# The whole workspace may use these AGPL-compatible dependencies (ADR-0003).
-# scripts/check_licenses.py also checks every Apache root with deny-apache.toml.
+# The only licenses allowed anywhere in the workspace (ADR-0024).
 [graph]
 all-features = true
 
@@ -16,13 +15,6 @@ allow = [
   "ISC",
   "Zlib",
   "Unicode-3.0",
-  "AGPL-3.0-only",
-  "GPL-3.0-only",
-  "GPL-3.0-or-later",
-  "LGPL-2.1-only",
-  "LGPL-2.1-or-later",
-  "LGPL-3.0-only",
-  "LGPL-3.0-or-later",
 ]
 
 [licenses.private]

@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ENROUTE = ROOT / "target" / "enroute"
 BINARIES = ("cambium", "cambium-cli", "enroute")
 FILES = (
-    "LICENSE-APACHE", "LICENSE-AGPL", "vendor/enroute/LICENSE",
+    "LICENSE-APACHE", "vendor/enroute/LICENSE",
     "vendor/enroute/NOTICE", "vendor/enroute/manifest.toml",
     "examples/enroute-local.toml",
 )

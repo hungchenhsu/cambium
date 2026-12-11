@@ -40,12 +40,9 @@ A CI check rejects pull requests that contain a commit without a sign-off, inclu
 
 ## Licensing of contributions
 
-A contribution is licensed under the license of the crate or file it changes ([ADR-0003](docs/adr/0003-licensing.md)):
+Everything in this repository is Apache-2.0, except third-party files that carry their own notice, and a contribution is licensed under Apache-2.0 ([ADR-0024](docs/adr/0024-apache-only-licensing.md)).
 
-- **Apache-2.0:** clients, protocol definitions, SDKs, embeddable libraries, and files outside any crate.
-- **AGPL-3.0-only:** server components.
-
-As project policy, do not submit code copied from copyleft projects (GPL, LGPL, AGPL, and similar), even where the licenses would be compatible. Permissively licensed code may be copied if it keeps its license header and its attribution goes into a `NOTICE` file. New dependencies must pass the license allow-list in ADR-0003.
+As project policy, do not submit code copied from copyleft projects (GPL, LGPL, AGPL, and similar), even where the licenses would be compatible. Permissively licensed code may be copied if it keeps its license header and its attribution goes into a `NOTICE` file. New dependencies must pass the license allow-list in ADR-0024.
 
 ## AI-assisted contributions
 

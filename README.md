@@ -80,10 +80,7 @@ Cambium does not contain code from any of these projects.
 
 ## License
 
-- Clients, protocol definitions, SDKs, and embeddable libraries: Apache-2.0 ([LICENSE-APACHE](LICENSE-APACHE)).
-- Server components: AGPL-3.0-only ([LICENSE-AGPL](LICENSE-AGPL)).
-
-Everything else in this repository, including documentation, is Apache-2.0. Each crate declares its license in `Cargo.toml`. See [ADR-0003](docs/adr/0003-licensing.md).
+Everything in this repository is Apache-2.0 ([LICENSE-APACHE](LICENSE-APACHE)): every crate and the documentation, except third-party files that carry their own notice. See [ADR-0024](docs/adr/0024-apache-only-licensing.md).
 
 ## Contributing
 

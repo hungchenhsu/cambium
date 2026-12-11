@@ -14,6 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class LicensePolicyTests(unittest.TestCase):
     def setUp(self) -> None:
+        self.fresh()
+
+    def fresh(self) -> None:
+        """Start an empty fixture workspace."""
         self.temporary = tempfile.TemporaryDirectory(
             prefix="cambium-licenses-"
         )
@@ -70,9 +74,13 @@ class LicensePolicyTests(unittest.TestCase):
         self.assertEqual(result.returncode == 0, success, output)
         self.assertIn(message, output)
 
-    def test_valid_server_depends_on_apache_library(self) -> None:
+    def external(self, license_name: str) -> str:
+        self.crate("dependency", license_name, external=True)
+        return 'dependency = { path = "../../external/dependency" }\n'
+
+    def test_apache_workspace_is_accepted(self) -> None:
         self.crate("protocol", "Apache-2.0")
-        self.crate("server", "AGPL-3.0-only",
+        self.crate("server", "Apache-2.0",
                    '\n[dependencies]\nprotocol = { path = "../protocol" }\n')
         self.run_policy(True)
 
@@ -80,78 +88,58 @@ class LicensePolicyTests(unittest.TestCase):
         self.crate("protocol", None)
         self.run_policy(False, "declare license explicitly")
 
-    def test_wrong_workspace_license_is_rejected(self) -> None:
-        self.crate("protocol", "MIT")
-        self.run_policy(False, "declare license explicitly")
+    def test_other_workspace_licenses_are_rejected(self) -> None:
+        for name in ("MIT", "AGPL-3.0-only", "MIT OR Apache-2.0"):
+            with self.subTest(license=name):
+                self.fresh()
+                self.crate("protocol", name)
+                self.run_policy(False, "declare license explicitly")
 
-    def test_direct_internal_agpl_dependency_is_rejected(self) -> None:
-        self.crate("server", "AGPL-3.0-only")
-        self.crate("client", "Apache-2.0",
-                   '\n[dependencies]\nserver = { path = "../server" }\n')
-        self.run_policy(False, "client -> server")
+    def test_unlisted_third_party_licenses_are_rejected(self) -> None:
+        for name in ("GPL-2.0-only", "GPL-3.0-only", "LGPL-3.0-only",
+                     "AGPL-3.0-only", "MPL-2.0", "0BSD"):
+            with self.subTest(license=name):
+                self.fresh()
+                self.crate("server", "Apache-2.0",
+                           "\n[dependencies]\n" + self.external(name))
+                self.run_policy(False, "error[rejected]")
 
-    def test_transitive_internal_agpl_dependency_is_rejected(self) -> None:
-        self.crate("server", "AGPL-3.0-only")
-        self.crate("bridge", "Apache-2.0",
-                   '\n[dependencies]\nserver = { path = "../server" }\n')
-        self.crate("client", "Apache-2.0",
-                   '\n[dependencies]\nbridge = { path = "../bridge" }\n')
-        self.run_policy(False, "client -> bridge -> server")
+    def test_transitive_third_party_license_is_rejected(self) -> None:
+        self.crate("leaf", "GPL-3.0-only", external=True)
+        self.crate("dependency", "MIT",
+                   '\n[dependencies]\nleaf = { path = "../leaf" }\n',
+                   external=True)
+        self.crate(
+            "server", "Apache-2.0",
+            '\n[dependencies]\n'
+            'dependency = { path = "../../external/dependency" }\n',
+        )
+        self.run_policy(False, "error[rejected]")
 
     def test_optional_and_other_target_dependency_is_checked(self) -> None:
-        self.crate("server", "AGPL-3.0-only")
         self.crate(
             "client", "Apache-2.0",
             '\n[target.\'cfg(target_os = "windows")\'.dependencies]\n'
-            'server = { path = "../server", optional = true }\n',
+            'dependency = { path = "../../external/dependency", '
+            'optional = true }\n',
         )
-        self.run_policy(False, "client -> server")
+        self.crate("dependency", "GPL-3.0-only", external=True)
+        self.run_policy(False, "error[rejected]")
 
     def test_build_and_dev_dependencies_are_checked(self) -> None:
         for kind in ("build", "dev"):
             with self.subTest(kind=kind):
-                self.crate("server-" + kind, "AGPL-3.0-only")
+                self.fresh()
                 self.crate(
-                    "client-" + kind, "Apache-2.0",
-                    f'\n[{kind}-dependencies]\n'
-                    f'server-{kind} = {{ path = "../server-{kind}" }}\n',
+                    "client", "Apache-2.0",
+                    f"\n[{kind}-dependencies]\n"
+                    + self.external("GPL-3.0-only"),
                 )
-                self.run_policy(False, f"client-{kind} -> server-{kind}")
-
-    def test_unapproved_third_party_license_is_rejected(self) -> None:
-        self.crate("dependency", "GPL-2.0-only", external=True)
-        self.crate(
-            "server", "AGPL-3.0-only",
-            '\n[dependencies]\n'
-            'dependency = { path = "../../external/dependency" }\n',
-        )
-        self.run_policy(False, "error[rejected]")
-
-    def test_apache_graph_rejects_server_only_external_license(self) -> None:
-        self.crate("dependency", "GPL-3.0-only", external=True)
-        self.crate(
-            "client", "Apache-2.0",
-            '\n[dev-dependencies]\n'
-            'dependency = { path = "../../external/dependency" }\n',
-        )
-        self.run_policy(False, "error[rejected]")
-
-    def test_server_accepts_compatible_third_party_license(self) -> None:
-        self.crate("dependency", "GPL-3.0-only", external=True)
-        self.crate(
-            "server", "AGPL-3.0-only",
-            '\n[dependencies]\n'
-            'dependency = { path = "../../external/dependency" }\n',
-        )
-        self.run_policy(True)
+                self.run_policy(False, "error[rejected]")
 
     def test_dual_license_permissive_alternative_is_accepted(self) -> None:
-        self.crate("dependency", "MIT OR GPL-3.0-only", external=True)
-        self.crate(
-            "client", "Apache-2.0",
-            '\n[dependencies]\n'
-            'dependency = { path = "../../external/dependency" }\n',
-        )
+        self.crate("client", "Apache-2.0",
+                   "\n[dependencies]\n" + self.external("MIT OR GPL-3.0-only"))
         self.run_policy(True)
 
 

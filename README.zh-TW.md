@@ -77,10 +77,7 @@ Cambium 不含上述任何專案的程式碼。
 
 ## 授權
 
-- Client、協定定義、SDK 與可嵌入的函式庫：Apache-2.0（[LICENSE-APACHE](LICENSE-APACHE)）。
-- Server 元件：AGPL-3.0-only（[LICENSE-AGPL](LICENSE-AGPL)）。
-
-repo 裡其餘的內容（包括文件）都是 Apache-2.0。每個 crate 都在 `Cargo.toml` 宣告自己的授權，見 [ADR-0003](docs/adr/0003-licensing.md)。
+repo 裡的所有內容都是 Apache-2.0（[LICENSE-APACHE](LICENSE-APACHE)），包括每個 crate 與文件；自帶授權聲明的第三方檔案除外，見 [ADR-0024](docs/adr/0024-apache-only-licensing.md)。
 
 ## 參與貢獻
 

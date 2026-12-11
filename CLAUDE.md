@@ -25,15 +25,15 @@ Everything committed to this repository is in English: code, comments, documenta
 - `compose.yaml`, `Dockerfile`, `deploy/`, and `docs/quickstart.md`: local container deployment; `examples/agent-loop.py` and `scripts/verify_compose.py` verify the agent loop and network/storage boundaries.
 - `examples/gitea-handoff/`: local demo that hands agent commits from Cambium to a Gitea pull request; run end to end by hand, not covered by CI.
 - `docs/gitea-handoff.md`: using Cambium alongside an existing forge, and the handoff's limits.
-- `scripts/check_licenses.py`, `deny*.toml`: workspace license boundaries and dependency allow-lists.
+- `scripts/check_licenses.py`, `deny.toml`: the workspace license rule and dependency allow-list.
 - `scripts/package_self_host.py` and `docs/self-host-packaging.md`: candidate native self-host archives, checked in CI and not distributed.
-- `LICENSE-APACHE`, `LICENSE-AGPL`: verbatim license texts. Never edit them. ADR-0003 says which license applies where.
+- `LICENSE-APACHE`: the verbatim license text. Never edit it. Everything in the repository is Apache-2.0, except third-party files that carry their own notice (ADR-0024).
 - `AGENTS.md`: thin adapter for other agents, plus the Codex review guidelines.
 - `.claude/judgment-overlay.md`: caution domains, verification commands, permissions, and where lessons go.
 
 ## 4. Environment
 
-Rust **1.99.1** is pinned in `rust-toolchain.toml` (edition 2024, resolver 3). All crates live under `crates/`; `docs/development.md` records their responsibilities and license boundaries. Python 3.11+, Git 2.50+, and cargo-deny 0.20.2 are required for the checks.
+Rust **1.99.1** is pinned in `rust-toolchain.toml` (edition 2024, resolver 3). All crates live under `crates/`; `docs/development.md` records their responsibilities. Python 3.11+, Git 2.50+, and cargo-deny 0.20.2 are required for the checks.
 
 ```sh
 cargo fmt --all -- --check
@@ -46,12 +46,12 @@ git diff --check
 
 ## 5. Project rules
 
-- **Licensing (ADR-0003).** Every crate declares `license`. Apache-2.0 crates never depend on AGPL-3.0-only crates, and third-party dependencies follow the ADR-0003 allow-list. Never copy code from copyleft projects such as Sapling and Mononoke, even where the licenses would be compatible.
+- **Licensing (ADR-0024).** Every crate declares `license = "Apache-2.0"`, and third-party dependencies follow the ADR-0024 allow-list, which admits no copyleft license. Never copy code from copyleft projects such as Sapling and Mononoke, even where the licenses would be compatible.
 - **Prior art.** When a design borrows from another project, credit it in the README's "Prior art" section or in the relevant ADR.
 - **Storage backends (ADR-0002).** Cambium's own state never lives in a backend. A backend's own API, such as Enroute's gRPC listener, is never reachable by anything except Cambium.
 - **Machine output.** API, MCP, and CLI `--json` output is never translated and never depends on locale (ADR-0004, ADR-0005).
 - **Commits.** Use Conventional Commits in English (`type(scope): description`) and sign off with `git commit -s`. Branch names follow `<type>/<short-description>`.
-- **Public repository.** Never commit secrets, credentials, personal data, internal URLs, pricing, customer information, or business strategy beyond the public model in ADR-0003 (open source plus paid hosting and support).
+- **Public repository.** Never commit secrets, credentials, personal data, internal URLs, pricing, customer information, or business strategy.
 
 ## 6. Reading order for every task
 
