@@ -1,6 +1,6 @@
 # ADR-0003: Licensing
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0024](0024-apache-only-licensing.md)
 - **Date:** 2026-10-18
 
 ## Context

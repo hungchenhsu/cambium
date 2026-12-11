@@ -74,7 +74,7 @@ jobs:
         run: rustup show
       - name: Install the pinned license checker
         run: cargo install --locked cargo-deny --version 0.20.2
-      - name: Check workspace licenses and every Apache dependency graph
+      - name: Check workspace and dependency licenses
         run: python3 scripts/check_licenses.py
       - name: Prove the license policy rejects invalid graphs
         run: python3 -m unittest discover -s scripts/tests -v

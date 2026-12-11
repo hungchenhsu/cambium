@@ -27,9 +27,9 @@ dependencies change. All crates have `publish = false` during scaffolding.
 | `cambium-protocol` | Apache-2.0 | API types and the error registry (ADR-0012) |
 | `cambium-backend` | Apache-2.0 | Backend and git policy contracts (ADR-0007) |
 | `cambium-backend-conformance` | Apache-2.0 | Path fixtures and the backend conformance suite (ADR-0007) |
-| `cambium-backend-enroute` | AGPL-3.0-only | Enroute adapter and hook translation (ADR-0006, ADR-0008) |
-| `cambium-store` | AGPL-3.0-only | Tenant-scoped metadata access and all SQL (ADR-0010) |
-| `cambium-server` | AGPL-3.0-only | Shared operations, HTTP/MCP, signed Git policy, and host administration |
+| `cambium-backend-enroute` | Apache-2.0 | Enroute adapter and hook translation (ADR-0006, ADR-0008) |
+| `cambium-store` | Apache-2.0 | Tenant-scoped metadata access and all SQL (ADR-0010) |
+| `cambium-server` | Apache-2.0 | Shared operations, HTTP/MCP, signed Git policy, and host administration |
 | `cambium-cli` | Apache-2.0 | Thin command-line client over the API ([CLI](cli.md), ADR-0019) |
 
 The protocol crate validates typed IDs and byte-field pairs and owns the
@@ -44,10 +44,9 @@ expiry, and recoverable generation compaction. The
 `cambium` binary mounts those operations through HTTP and MCP and implements
 private signed-hook policy over the same principal resolution.
 
-Server crates may use the Apache crates. Apache crates must not depend, directly
-or transitively, on AGPL crates. Inherit shared package settings and lints, but
-declare each crate's license explicitly so its boundary is visible in its own
-manifest. New workspace crates belong under `crates/`.
+Every crate is Apache-2.0 ([ADR-0024](adr/0024-apache-only-licensing.md)).
+Inherit shared package settings and lints, but declare each crate's license
+explicitly in its own manifest. New workspace crates belong under `crates/`.
 
 ## Verification
 
@@ -70,31 +69,27 @@ policy checks.
 Run `scripts/check_licenses.py`, not just `cargo deny check licenses`:
 
 1. Cargo metadata resolves every workspace member with all features and no target
-   filter. A structural check requires explicit Apache-2.0 or AGPL-3.0-only
-   licenses and rejects transitive Apache-to-AGPL workspace dependencies.
+   filter. A structural check requires every member to declare Apache-2.0
+   explicitly.
 2. `cargo-deny` checks the complete workspace with [deny.toml](../deny.toml), which
-   allows permissive and explicitly listed AGPL-compatible dependencies.
-3. Each Apache crate is then checked as a graph root with
-   [deny-apache.toml](../deny-apache.toml), which allows only the listed permissive
-   licenses. SPDX expressions are evaluated by cargo-deny, including `OR` and
-   `AND`; they are not parsed by a custom license parser.
+   allows only the listed permissive licenses. SPDX expressions are evaluated
+   by cargo-deny, including `OR` and `AND`; they are not parsed by a custom
+   license parser.
 
-Both passes include build and dev dependencies and unpublished crates. No target
+The check includes build and dev dependencies and unpublished crates. No target
 filter is used, so another platform's dependency is still checked. The checker
 does not skip optional dependencies. `--offline` is available after
 `cargo fetch --locked` has downloaded dependencies for **all** targets.
 
 The policy tests construct local fixture workspaces and execute the actual
-checker. They cover missing licenses, forbidden direct and indirect dependencies,
-optional and target-specific dependencies, build and dev dependencies, rejected
-third-party licenses, and an allowed permissive alternative in a dual license.
+checker. They cover missing and non-Apache workspace licenses, rejected
+third-party licenses in normal, transitive, optional, target-specific, build
+and dev dependencies, and an allowed permissive alternative in a dual license.
 
-Adding a license to either allow-list requires checking it against
-[ADR-0003](adr/0003-licensing.md). An unlisted license fails closed. These checks
-cannot establish the provenance of copied source; the ADR's no-copyleft-copying
-rule still applies. The graph-root behavior is documented in
-[cargo-deny's common options](https://embarkstudios.github.io/cargo-deny/cli/common.html),
-and license expression handling in its
+Adding a license to the allow-list requires checking it against
+[ADR-0024](adr/0024-apache-only-licensing.md). An unlisted license fails
+closed. These checks cannot establish the provenance of copied source; the ADR's no-copyleft-copying
+rule still applies. License expression handling is documented in cargo-deny's
 [license configuration](https://embarkstudios.github.io/cargo-deny/checks/licenses/cfg.html).
 
 ## Path corpus

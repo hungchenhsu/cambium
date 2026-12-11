@@ -17,7 +17,7 @@ This file is a thin adapter. The canonical entry point is `CLAUDE.md` at the rep
   - weakened authentication or authorization
   - an agent approval counted as a human approval
   - machine output that changes with locale
-  - an Apache-2.0 crate that depends on an AGPL-3.0-only crate
+  - a crate license other than Apache-2.0, or a dependency outside the ADR-0024 allow-list
   - code copied from a GPL-licensed project
   - committed secrets or personal data
   - a breaking change to a published API or error code

@@ -69,7 +69,7 @@ class BundleTests(unittest.TestCase):
     def test_rejects_symlinked_inputs(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            notice = root / "LICENSE-AGPL"
+            notice = root / "LICENSE-LINK"
             (root / "LICENSE-APACHE").write_text("apache")
             notice.symlink_to("LICENSE-APACHE")
             with self.assertRaisesRegex(ValueError, "not a regular file"):

@@ -10,7 +10,7 @@ Decisions and scaffolding before any code.
 
 - [x] Scope, phases, and deployment models ([ADR-0001](docs/adr/0001-scope-and-phases.md))
 - [x] Git protocol at the edge, storage through pluggable backends ([ADR-0002](docs/adr/0002-git-compatible-edge.md))
-- [x] Licensing ([ADR-0003](docs/adr/0003-licensing.md))
+- [x] Licensing ([ADR-0003](docs/adr/0003-licensing.md), superseded by [ADR-0024](docs/adr/0024-apache-only-licensing.md))
 - [x] Agent-first interface principles ([ADR-0004](docs/adr/0004-agent-first-interfaces.md))
 - [x] Internationalization ([ADR-0005](docs/adr/0005-internationalization.md))
 - [x] Spike: run Enroute locally and check its quickstart, gRPC API, hooks, and limitations against the Phase 1a needs below ([ADR-0006](docs/adr/0006-enroute-spike.md))
@@ -30,7 +30,7 @@ Decisions and scaffolding before any code.
 
 - [x] Cargo workspace, pinned toolchain (`rust-toolchain.toml`), crate layout ([development guide](docs/development.md))
 - [x] CI: `cargo fmt`, `cargo clippy`, `cargo test` ([workflow](.github/workflows/ci.yml))
-- [x] CI license policy: every crate declares a license, no Apache-2.0 crate depends on an AGPL-3.0-only crate, and third-party dependencies pass the ADR-0003 allow-list ([checker](scripts/check_licenses.py))
+- [x] CI license policy: every crate declares Apache-2.0, and third-party dependencies pass the ADR-0024 allow-list ([checker](scripts/check_licenses.py))
 - [x] Path test corpus: non-UTF-8, NFC vs NFD, and case-colliding paths (ADR-0005; [corpus](crates/cambium-backend-conformance/src/paths.rs))
 
 The scaffolding checks can be run locally as described in the development guide.
@@ -39,7 +39,7 @@ met. The Code of Conduct contact and final product name below remain open.
 
 **Open-source readiness**
 
-- [x] Contribution policy: DCO 1.1, not a CLA ([ADR-0003](docs/adr/0003-licensing.md))
+- [x] Contribution policy: DCO 1.1, not a CLA ([ADR-0024](docs/adr/0024-apache-only-licensing.md))
 - [x] `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), `SECURITY.md`
 - [x] Issue templates, pull request template, `CODEOWNERS`
 - [x] DCO sign-off check in CI

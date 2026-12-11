@@ -48,7 +48,7 @@ COPY deploy/enroute-entrypoint.py /usr/local/bin/enroute-entrypoint.py
 ENTRYPOINT ["python3", "/usr/local/bin/enroute-entrypoint.py"]
 
 FROM runtime AS cambium
-COPY LICENSE-APACHE LICENSE-AGPL /usr/share/licenses/cambium/
+COPY LICENSE-APACHE /usr/share/licenses/cambium/
 COPY vendor/enroute/LICENSE vendor/enroute/NOTICE /usr/share/licenses/enroute/
 COPY --from=cambium-build /cambium /usr/local/bin/cambium
 COPY deploy/cambium.toml /etc/cambium.toml

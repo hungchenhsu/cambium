@@ -27,8 +27,8 @@ Rust host triple. The script checks the inputs and revision again before
 installing the verified archive. Its top-level directory includes:
 
 - `bin/cambium`, `bin/cambium-cli` and `bin/enroute`.
-- The two Cambium licenses, the Enroute license and NOTICE, and the backend
-  source and patch pins in `vendor/enroute/manifest.toml`.
+- The Cambium license (`LICENSE-APACHE`), the Enroute license and NOTICE, and
+  the backend source and patch pins in `vendor/enroute/manifest.toml`.
 - `examples/enroute-local.toml`, the configuration for the signed backend.
 
 This is not yet a complete set of distribution notices; see
@@ -76,10 +76,9 @@ Before any archive or image is distributed, it also needs:
 
 - [ ] License texts and copyright notices for the third-party crates linked
   into each binary, Enroute's included.
-- [ ] A file that states which license covers which binary: `cambium` is
-  AGPL-3.0-only and `cambium-cli` is Apache-2.0 ([ADR-0003](adr/0003-licensing.md)).
-- [ ] A pointer to the corresponding source for the AGPL server (a published
-  revision, not a pull request's test merge commit).
+- [ ] A statement that `cambium` and `cambium-cli` are Apache-2.0
+  ([ADR-0024](adr/0024-apache-only-licensing.md)), with the source revision
+  they were built from.
 - [ ] Enroute's modification notice and patch (`vendor/enroute/README.md` and
   the pinned patch), as Apache-2.0 §4 requires for a modified work.
 - [ ] For images: the source offer for the Git built from source (GPL-2.0),

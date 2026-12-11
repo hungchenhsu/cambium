@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enforce ADR-0003 for all workspace crates and resolved dependencies."""
+"""Enforce ADR-0024 for all workspace crates and resolved dependencies."""
 
 from __future__ import annotations
 
@@ -14,48 +14,23 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 CARGO_DENY_VERSION = "0.20.2"
-WORKSPACE_LICENSES = {"Apache-2.0", "AGPL-3.0-only"}
+WORKSPACE_LICENSE = "Apache-2.0"
 
 
 def structural_errors(metadata: dict[str, Any]) -> list[str]:
-    """Check explicit licenses and transitive internal dependencies."""
+    """Require every workspace member to declare the workspace license."""
     packages = {package["id"]: package for package in metadata["packages"]}
-    members = set(metadata["workspace_members"])
-    nodes = {
-        node["id"]: node["dependencies"]
-        for node in metadata["resolve"]["nodes"]
-    }
     errors = []
-    for member in sorted(members):
+    for member in sorted(metadata["workspace_members"]):
         package = packages[member]
         manifest = Path(package["manifest_path"])
         with manifest.open("rb") as source:
             declared = tomllib.load(source)["package"].get("license")
-        if not isinstance(declared, str) or declared not in WORKSPACE_LICENSES:
+        if declared != WORKSPACE_LICENSE:
             errors.append(
-                f"{package['name']}: declare license explicitly as Apache-2.0 "
-                "or AGPL-3.0-only in Cargo.toml"
+                f"{package['name']}: declare license explicitly as "
+                f"{WORKSPACE_LICENSE} in Cargo.toml"
             )
-        if package["license"] != "Apache-2.0":
-            continue
-        pending = [(member, [package["name"]])]
-        visited = set()
-        while pending:
-            current, chain = pending.pop()
-            if current in visited:
-                continue
-            visited.add(current)
-            if (
-                current in members
-                and packages[current]["license"] == "AGPL-3.0-only"
-            ):
-                errors.append(
-                    "Apache-to-AGPL dependency: " + " -> ".join(chain)
-                )
-            for dependency in nodes[current]:
-                pending.append(
-                    (dependency, [*chain, packages[dependency]["name"]])
-                )
     return errors
 
 
@@ -93,29 +68,15 @@ def check(manifest: Path, offline: bool) -> int:
         )
         return 1
 
-    checks = [(manifest, ROOT / "deny.toml", True)]
-    members = set(metadata["workspace_members"])
-    for package in metadata["packages"]:
-        if package["id"] in members and package["license"] == "Apache-2.0":
-            checks.append(
-                (
-                    Path(package["manifest_path"]),
-                    ROOT / "deny-apache.toml",
-                    False,
-                )
-            )
-    for crate_manifest, config, workspace in checks:
-        print(
-            f"License check: {crate_manifest.parent.name} ({config.name})",
-            flush=True,
-        )
-        command = [
-            "cargo", "deny", "--manifest-path", str(crate_manifest),
-            "--config", str(config), *flags,
-        ]
-        if workspace:
-            command.append("--workspace")
-        subprocess.run([*command, "check", "licenses"], check=True)
+    print("License check: workspace (deny.toml)", flush=True)
+    subprocess.run(
+        [
+            "cargo", "deny", "--manifest-path", str(manifest),
+            "--config", str(ROOT / "deny.toml"), *flags, "--workspace",
+            "check", "licenses",
+        ],
+        check=True,
+    )
     return 0
 
 
