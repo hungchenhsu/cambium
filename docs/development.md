@@ -257,6 +257,14 @@ checks these rules on every store, and the schema tests upgrade a SQLite
 database, and a Postgres one when the test server is set, from the previous
 migration.
 
+The server sends every backend call to the instance recorded for the generation
+that the call's backend repository ID names (`cambium-server/src/backends.rs`).
+It caches each route, because a generation never changes instance. A call that
+names two generations, such as a compaction's `copy_refs`, is refused unless
+both are on one instance. A generation on an instance the process does not have
+answers `backend_unavailable`. `cambium-server/tests/routing.rs` checks routing
+with two recording backends, on SQLite or Postgres.
+
 ### Postgres
 
 `PostgresStore` implements the same traits with the same statements (insertion

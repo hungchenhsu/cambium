@@ -81,7 +81,7 @@ impl App {
         repository: &RepositoryRecord,
         reservation: &Reservation<'_>,
     ) -> Result<Value, ApiError> {
-        if !self.backend.capabilities().durable_seal {
+        if !self.backends.all(|c| c.durable_seal) {
             return Err(internal());
         }
         let id: CompactionId = if let Some(saved) = &reservation.saved {
@@ -306,7 +306,8 @@ impl App {
                     .save_compaction(record, self.clock.now_ms())
                     .await
                     .map_err(store_error)?;
-                self.backend
+                self.backend_for(&new)
+                    .await?
                     .create_repository(&new, &repository.default_branch)
                     .await
                     .map_err(backend_error)?;
@@ -355,7 +356,8 @@ impl App {
                     serde_json::from_value(record.state["switch_snapshot"].clone())
                         .map_err(|_| internal())?;
                 let actual = filtered(
-                    self.backend
+                    self.backend_for(&new)
+                        .await?
                         .list_refs(&new, &[])
                         .await
                         .map_err(backend_error)?,
@@ -412,7 +414,8 @@ impl App {
                 if repository.active_generation != record.new_generation {
                     return Err(internal());
                 }
-                self.backend
+                self.backend_for(&old)
+                    .await?
                     .seal_repository(&old)
                     .await
                     .map_err(backend_error)?;
@@ -438,7 +441,8 @@ impl App {
                 if repository.active_generation != record.new_generation {
                     return Err(internal());
                 }
-                self.backend
+                self.backend_for(&old)
+                    .await?
                     .delete_repository(&old)
                     .await
                     .map_err(backend_error)?;
@@ -453,12 +457,13 @@ impl App {
                 }
                 // Sealing the abandoned destination also fences previously admitted
                 // copies. A missing destination was never created or is already gone.
-                match self.backend.seal_repository(&new).await {
+                match self.backend_for(&new).await?.seal_repository(&new).await {
                     Ok(()) | Err(BackendError::RepositoryNotFound) => {}
                     Err(error) => return Err(backend_error(error)),
                 }
                 self.clean_temporary(record, &old, false).await?;
-                self.backend
+                self.backend_for(&new)
+                    .await?
                     .delete_repository(&new)
                     .await
                     .map_err(backend_error)?;
@@ -483,7 +488,8 @@ impl App {
             .await
             .map_err(store_error)?;
         let mut snapshot = filtered(
-            self.backend
+            self.backend_for(id)
+                .await?
                 .list_refs(id, &[])
                 .await
                 .map_err(backend_error)?,
@@ -500,7 +506,8 @@ impl App {
         snapshot: &RefSnapshot,
     ) -> Result<(), ApiError> {
         let actual = filtered(
-            self.backend
+            self.backend_for(new)
+                .await?
                 .list_refs(new, &[])
                 .await
                 .map_err(backend_error)?,
@@ -550,7 +557,8 @@ impl App {
         };
         // Late or retried Git copies can only touch temporary refs, never a live ref.
         let destination = format!("{}copy/{}/{}", prefix(record), digest(name), oid);
-        self.backend
+        self.same_instance(old, new)
+            .await?
             .copy_refs(
                 old,
                 new,
@@ -564,7 +572,8 @@ impl App {
             .await
             .map_err(backend_error)?;
         let actual = self
-            .backend
+            .backend_for(new)
+            .await?
             .list_refs(new, std::slice::from_ref(&destination))
             .await
             .map_err(backend_error)?;
@@ -586,7 +595,8 @@ impl App {
         new: Option<ObjectId>,
     ) -> Result<(), ApiError> {
         let outcomes = self
-            .backend
+            .backend_for(id)
+            .await?
             .update_refs(
                 id,
                 &[RefUpdate {
@@ -613,7 +623,12 @@ impl App {
             return Ok(());
         }
         let own = prefix(record);
-        let snapshot = match self.backend.list_refs(id, std::slice::from_ref(&own)).await {
+        let snapshot = match self
+            .backend_for(id)
+            .await?
+            .list_refs(id, std::slice::from_ref(&own))
+            .await
+        {
             Ok(snapshot) => snapshot,
             Err(BackendError::RepositoryNotFound) => return Ok(()),
             Err(error) => return Err(backend_error(error)),
@@ -682,7 +697,8 @@ impl App {
         )
         .map_err(|_| internal())?;
         let current_old = map(&filtered(
-            self.backend
+            self.backend_for(&old)
+                .await?
                 .list_refs(&old, &[])
                 .await
                 .map_err(backend_error)?,
@@ -734,7 +750,8 @@ impl App {
         name: &str,
     ) -> Result<Option<ObjectId>, ApiError> {
         Ok(self
-            .backend
+            .backend_for(repository)
+            .await?
             .list_refs(repository, &[name.into()])
             .await
             .map_err(backend_error)?
@@ -758,13 +775,15 @@ impl App {
             return Ok(false);
         };
         let old_kind = self
-            .backend
+            .backend_for(old)
+            .await?
             .read_object(old, value)
             .await
             .map_err(backend_error)?
             .kind;
         let active_kind = self
-            .backend
+            .backend_for(new)
+            .await?
             .read_object(new, active)
             .await
             .map_err(backend_error)?
@@ -772,7 +791,8 @@ impl App {
         if old_kind != ObjectKind::Commit || active_kind != ObjectKind::Commit {
             return Ok(false);
         }
-        self.backend
+        self.backend_for(new)
+            .await?
             .is_ancestor(new, value, active)
             .await
             .map_err(backend_error)
@@ -956,7 +976,8 @@ impl App {
         }
         let id = backend_id(repository)?;
         let snapshot = self
-            .backend
+            .backend_for(&id)
+            .await?
             .list_refs(&id, &["refs/cambium/".into()])
             .await
             .map_err(backend_error)?;
@@ -993,7 +1014,8 @@ impl App {
             }
             for batch in updates.chunks(256) {
                 let results = self
-                    .backend
+                    .backend_for(&id)
+                    .await?
                     .update_refs(&id, batch)
                     .await
                     .map_err(backend_error)?;

@@ -68,7 +68,7 @@ fn log_provenance_error(sender: &mpsc::SyncSender<String>, id: &RequestId, error
 
 pub struct App {
     pub store: Arc<dyn CompactionStore>,
-    pub backend: Arc<dyn Backend>,
+    pub backends: crate::backends::Backends,
     pub clock: Arc<dyn Clock>,
     pub lifecycle: crate::lifecycle::LifecycleSettings,
     pub compaction: crate::compaction::CompactionSettings,
@@ -113,9 +113,26 @@ impl App {
         response_key: &[u8; 32],
         git_base_url: String,
     ) -> Self {
+        Self::with_backends(
+            store,
+            crate::backends::Backends::single(backend),
+            clock,
+            response_key,
+            git_base_url,
+        )
+    }
+
+    /// An app over named backend instances (ADR-0026).
+    pub fn with_backends(
+        store: Arc<dyn CompactionStore>,
+        backends: crate::backends::Backends,
+        clock: Arc<dyn Clock>,
+        response_key: &[u8; 32],
+        git_base_url: String,
+    ) -> Self {
         Self {
             store,
-            backend,
+            backends,
             clock,
             lifecycle: crate::lifecycle::LifecycleSettings::default(),
             compaction: crate::compaction::CompactionSettings::default(),
@@ -163,8 +180,10 @@ impl App {
                 .map_err(store_error)?;
             match record.state.as_str() {
                 "creating" => {
-                    self.backend
-                        .create_repository(&backend_id(&record)?, &record.default_branch)
+                    let id = backend_id(&record)?;
+                    self.backend_for(&id)
+                        .await?
+                        .create_repository(&id, &record.default_branch)
                         .await
                         .map_err(backend_error)?;
                     self.store
@@ -552,8 +571,10 @@ impl App {
                 if record.state == "deleting" {
                     return Err(ApiError::new(ErrorCode::RepositoryBusy));
                 }
-                self.backend
-                    .create_repository(&backend_id(&record)?, &record.default_branch)
+                let id = backend_id(&record)?;
+                self.backend_for(&id)
+                    .await?
+                    .create_repository(&id, &record.default_branch)
                     .await
                     .map_err(backend_error)?;
                 self.store
@@ -650,8 +671,9 @@ impl App {
                 self.check_branch_available(&repository, &input.revision)
                     .await?;
                 let backend_id = backend_id(&repository)?;
+                let backend = self.backend_for(&backend_id).await?;
                 let objects = GitObjects {
-                    backend: self.backend.as_ref(),
+                    backend: backend.as_ref(),
                     repository: &backend_id,
                 };
                 let revision = objects
@@ -757,8 +779,10 @@ impl App {
             .await
             .map_err(store_error)?
         {
-            self.backend
-                .delete_repository(&id.try_into().map_err(backend_error)?)
+            let id = id.try_into().map_err(backend_error)?;
+            self.backend_for(&id)
+                .await?
+                .delete_repository(&id)
                 .await
                 .map_err(backend_error)?;
         }
@@ -865,6 +889,7 @@ impl App {
             return Err(ApiError::new(ErrorCode::RepositoryBusy));
         }
         let backend_id = backend_id(&repository)?;
+        let backend = self.backend_for(&backend_id).await?;
         let branch = validate_branch(&input.branch)?;
         let claims = provenance_claims(input.provenance.as_ref())?;
         self.check_branch_available(&repository, &branch).await?;
@@ -874,8 +899,7 @@ impl App {
             let expected_parent = match &input.expected {
                 Some(requests::ExpectedTip::Absent) => None,
                 Some(requests::ExpectedTip::At(id)) => Some(id.clone()),
-                None => self
-                    .backend
+                None => backend
                     .list_refs(&backend_id, std::slice::from_ref(&branch))
                     .await
                     .map_err(backend_error)?
@@ -929,8 +953,7 @@ impl App {
             self.save(reservation, &json!({"commit": request})).await?;
             request
         };
-        let result = self
-            .backend
+        let result = backend
             .create_commit(&backend_id, &request)
             .await
             .map_err(|error| {
@@ -954,7 +977,7 @@ impl App {
             )
             .await;
         let objects = GitObjects {
-            backend: self.backend.as_ref(),
+            backend: backend.as_ref(),
             repository: &backend_id,
         };
         // Provenance is recorded after the commit lands and cannot undo it (ADR-0018).
@@ -1002,8 +1025,9 @@ impl App {
         self.check_branch_available(&repository, &input.revision)
             .await?;
         let backend_id = backend_id(&repository)?;
+        let backend = self.backend_for(&backend_id).await?;
         let objects = GitObjects {
-            backend: self.backend.as_ref(),
+            backend: backend.as_ref(),
             repository: &backend_id,
         };
         let binding = json!([
@@ -1059,8 +1083,9 @@ impl App {
             .await?;
         self.check_branch_available(&repository, &input.to).await?;
         let backend_id = backend_id(&repository)?;
+        let backend = self.backend_for(&backend_id).await?;
         let objects = GitObjects {
-            backend: self.backend.as_ref(),
+            backend: backend.as_ref(),
             repository: &backend_id,
         };
         let binding = json!([
