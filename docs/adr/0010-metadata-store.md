@@ -1,6 +1,6 @@
 # ADR-0010: Cambium's metadata store
 
-- **Status:** Accepted; the token-mint response replay exception is superseded by [ADR-0014](0014-encrypted-idempotency-responses.md)
+- **Status:** Accepted; the token-mint response replay exception is superseded by [ADR-0014](0014-encrypted-idempotency-responses.md); the consequence about several active processes is amended by [ADR-0020](0020-postgres-store.md)
 - **Date:** 2026-10-18
 
 ## Context

@@ -1,6 +1,8 @@
 use cambium_store::{SqliteStore, StoreError, TokenSettings};
 use sqlx::{Connection, Row, SqliteConnection, sqlite::SqliteConnectOptions};
 
+mod common;
+
 #[tokio::test]
 async fn every_tenant_table_and_unique_index_has_a_tenant_prefix() {
     let directory = tempfile::tempdir().unwrap();
@@ -95,4 +97,148 @@ async fn a_binary_refuses_unknown_or_modified_migrations() {
         SqliteStore::open(&path, TokenSettings::default()).await,
         Err(StoreError::Migration(_))
     ));
+}
+
+/// The Postgres schema follows the same tenant rules and migration refusal.
+/// Runs only when CAMBIUM_TEST_POSTGRES_URL names a test server.
+#[tokio::test]
+async fn postgres_schema_has_tenant_prefixes_and_refuses_unknown_migrations() {
+    let Some(server) = std::env::var("CAMBIUM_TEST_POSTGRES_URL")
+        .ok()
+        .filter(|url| !url.is_empty())
+    else {
+        eprintln!("skipped: CAMBIUM_TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let name = format!(
+        "cambium_schema_{}",
+        ulid::Ulid::new().to_string().to_ascii_lowercase()
+    );
+    let mut admin = sqlx::PgConnection::connect(&server).await.unwrap();
+    sqlx::query(&format!("CREATE DATABASE {name}"))
+        .execute(&mut admin)
+        .await
+        .unwrap();
+    let mut url = url::Url::parse(&server).unwrap();
+    url.set_path(&format!("/{name}"));
+    let url = url.to_string();
+    let mut db = common::connect_postgres_test_database(&url, &name).await;
+    let store = cambium_store::PostgresStore::open(&url, TokenSettings::default())
+        .await
+        .unwrap();
+    // A second writer is refused at once while the first holds the advisory lock.
+    let started = std::time::Instant::now();
+    match cambium_store::PostgresStore::open(&url, TokenSettings::default()).await {
+        Err(StoreError::Request(error)) => {
+            assert_eq!(error.code, cambium_protocol::ErrorCode::InvalidRequest);
+            assert_eq!(error.details["field"], "database_url");
+        }
+        Err(other) => panic!("unexpected error: {other:?}"),
+        Ok(_) => panic!("a second writer opened the store"),
+    }
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT table_name::text FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
+    )
+    .fetch_all(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(tables.len(), 12, "{tables:?}");
+    for table in tables {
+        if ["tenants", "_sqlx_migrations"].contains(&table.as_str()) {
+            continue;
+        }
+        let nullable: String = sqlx::query_scalar("SELECT is_nullable::text FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND column_name = 'tenant_id'")
+            .bind(&table)
+            .fetch_one(&mut db)
+            .await
+            .unwrap_or_else(|_| panic!("{table} has no tenant_id"));
+        assert_eq!(nullable, "NO", "{table}");
+        for actor_column in ["created_by", "created_by_kind"] {
+            let present: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2)")
+                .bind(&table)
+                .bind(actor_column)
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+            assert!(present, "{table}.{actor_column}");
+        }
+        let firsts: Vec<(String, String)> = sqlx::query_as("SELECT i.relname::text, a.attname::text FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid JOIN pg_class t ON t.oid = x.indrelid JOIN pg_namespace n ON n.oid = t.relnamespace JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = x.indkey[0] WHERE n.nspname = 'public' AND t.relname = $1 AND x.indisunique")
+            .bind(&table)
+            .fetch_all(&mut db)
+            .await
+            .unwrap();
+        assert!(!firsts.is_empty(), "{table}");
+        for (index, first) in firsts {
+            assert_eq!(first, "tenant_id", "{table}.{index}");
+        }
+    }
+    let branch_constraint: String = sqlx::query_scalar(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint
+         WHERE conrelid = 'public.branches'::regclass AND contype = 'x'
+           AND conname = 'active_branch_name'",
+    )
+    .fetch_one(&mut db)
+    .await
+    .expect("branches must have the active_branch_name exclusion constraint");
+    const BRANCH_KEY: &str = "ARRAY[tenant_id, repository_id, name]";
+    assert!(
+        branch_constraint
+            .split(" WHERE ")
+            .next()
+            .unwrap()
+            .contains(BRANCH_KEY),
+        "{branch_constraint}"
+    );
+
+    // Inspect equality keys separately from the predicate: a WHERE clause
+    // mentioning tenant_id cannot scope a conflict between two rows.
+    let exclusions: Vec<(String, Vec<String>)> = sqlx::query_as(
+        "SELECT i.indexrelid::regclass::text,
+                ARRAY(SELECT pg_get_indexdef(i.indexrelid, k.position::integer, false)
+                      FROM unnest(c.conexclop) WITH ORDINALITY AS k(operator_oid, position)
+                      WHERE k.operator_oid IN ('=(text,text)'::regoperator,
+                                               '=(anyarray,anyarray)'::regoperator))
+         FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid
+         LEFT JOIN pg_constraint c ON c.conindid = i.indexrelid AND c.contype = 'x'
+         WHERE t.relnamespace = 'public'::regnamespace AND i.indisexclusion",
+    )
+    .fetch_all(&mut db)
+    .await
+    .unwrap();
+    assert!(!exclusions.is_empty());
+    for (index, equality_keys) in exclusions {
+        assert!(
+            equality_keys
+                .iter()
+                .any(|key| matches!(key.trim_matches(['(', ')']), "tenant_id" | BRANCH_KEY)),
+            "{index} lacks a tenant-scoped equality key: {equality_keys:?}"
+        );
+    }
+    store.close().await;
+    sqlx::query("INSERT INTO _sqlx_migrations (version, description, installed_on, success, checksum, execution_time) VALUES (9999, 'future', now(), true, '\\x00', 1)")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    assert!(matches!(
+        cambium_store::PostgresStore::open(&url, TokenSettings::default()).await,
+        Err(StoreError::Migration(_))
+    ));
+    sqlx::query("DELETE FROM _sqlx_migrations WHERE version = 9999")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE _sqlx_migrations SET checksum = '\\x00' WHERE version = 1")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    assert!(matches!(
+        cambium_store::PostgresStore::open(&url, TokenSettings::default()).await,
+        Err(StoreError::Migration(_))
+    ));
+    db.close().await.unwrap();
+    sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
+        .execute(&mut admin)
+        .await
+        .unwrap();
 }
