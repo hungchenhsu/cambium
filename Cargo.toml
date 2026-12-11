@@ -27,7 +27,7 @@ thiserror = "2"
 time = { version = "0.3", features = ["formatting", "parsing", "serde"] }
 ulid = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "signal"] }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "postgres", "migrate", "macros"] }
 getrandom = "0.4"
 data-encoding = "2"
 prost = "0.14"
@@ -44,6 +44,7 @@ gix-validate = "0.13"
 gix-object = { version = "0.66", features = ["sha1"] }
 gix-hash = { version = "0.28", features = ["sha1"] }
 unicode-normalization = "0.1"
+unicase = "2.10"
 chacha20poly1305 = "0.11"
 axum = "0.8"
 schemars = "1"
@@ -51,7 +52,10 @@ clap = { version = "4", features = ["derive"] }
 toml = "0.9"
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
 fluent-bundle = "0.16"
+fluent-syntax = "0.12"
 unic-langid = "0.9"
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

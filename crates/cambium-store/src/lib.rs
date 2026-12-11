@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 pub mod compaction;
 pub mod lifecycle;
 pub mod operations;
+pub mod postgres;
 pub mod sqlite;
+pub use postgres::PostgresStore;
 pub use sqlite::SqliteStore;
 
 #[derive(Debug, thiserror::Error)]
@@ -31,6 +33,26 @@ impl StoreError {
             Self::Request(error) => error.code,
             _ => ErrorCode::Internal,
         }
+    }
+
+    /// A category for host operators that never includes connection URLs,
+    /// credentials or stored values.
+    pub fn diagnostic(&self) -> Option<String> {
+        let Self::Database(error) = self else {
+            return None;
+        };
+        Some(match error {
+            sqlx::Error::Io(error) => format!("connection failed: {:?}", error.kind()),
+            sqlx::Error::Tls(_) => "TLS failed".into(),
+            sqlx::Error::PoolTimedOut => "timed out waiting for a connection".into(),
+            sqlx::Error::Database(error) => match error.code() {
+                Some(code) => format!("database error with SQLSTATE {code}"),
+                None => "database error".into(),
+            },
+            sqlx::Error::Protocol(_) => "protocol error".into(),
+            sqlx::Error::Configuration(_) => "invalid connection configuration".into(),
+            _ => "other storage error".into(),
+        })
     }
 }
 
@@ -123,6 +145,8 @@ impl RepositoryRecord {
 /// Deployment methods are deliberately named separately from tenant operations.
 #[async_trait]
 pub trait Store: Send + Sync {
+    /// Closes every connection. Later calls fail.
+    async fn close(&self);
     async fn deployment_bootstrap(
         &self,
         request: &Bootstrap,

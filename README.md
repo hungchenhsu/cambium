@@ -20,6 +20,8 @@ writes without a checkout, expires a scratch branch, verifies reclamation, and
 clones the surviving commit. Only API and Git ports are published, on loopback.
 There are no published container images yet; the command builds pinned sources.
 
+Already running a forge? See how to [hand agent commits to Gitea for human review](docs/gitea-handoff.md).
+
 ## Why Cambium
 
 AI coding agents create repositories, branches, and commits faster than git hosting was built to handle. Two kinds of open-source servers exist today, and each covers part of what agent fleets need:
