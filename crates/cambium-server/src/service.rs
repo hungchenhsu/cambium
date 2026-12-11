@@ -176,43 +176,53 @@ impl App {
         self.resume_repositories().await
     }
 
+    /// Finishes interrupted creations and deletions. One repository's failure
+    /// does not stop the others: work on an instance that has not passed its
+    /// checks waits for a later pass, and any other failure is returned after
+    /// every repository has been tried (ADR-0026).
     pub async fn resume_repositories(&self) -> Result<(), ApiError> {
+        let mut failure = None;
         for record in self
             .store
             .deployment_pending_repositories()
             .await
             .map_err(store_error)?
         {
-            let _lifecycle = self.lifecycle_lock(&record.tenant_id, &record.id).await?;
-            let _guard = self.repository_lock(&record.tenant_id, &record.id).await?;
-            let record = self
-                .store
-                .get_repository_including_deleted(&record.tenant_id, &record.id)
-                .await
-                .map_err(store_error)?;
-            match record.state.as_str() {
-                "creating" => {
-                    let id = backend_id(&record)?;
-                    self.backend_for(&id)
-                        .await?
-                        .create_repository(&id, &record.default_branch)
-                        .await
-                        .map_err(backend_error)?;
-                    self.store
-                        .finish_repository_creation(
-                            &record.tenant_id,
-                            &record.id,
-                            self.clock.now_ms(),
-                        )
-                        .await
-                        .map_err(store_error)?;
-                }
-                "deleting" => {
-                    self.delete_generations(&record.tenant_id, &record.id)
-                        .await?
-                }
-                _ => {}
+            if let Err(error) = self.resume_repository(&record).await
+                && !self.waits_for_instance(&record, &error).await
+            {
+                failure.get_or_insert(error);
             }
+        }
+        failure.map_or(Ok(()), Err)
+    }
+
+    async fn resume_repository(&self, record: &RepositoryRecord) -> Result<(), ApiError> {
+        let _lifecycle = self.lifecycle_lock(&record.tenant_id, &record.id).await?;
+        let _guard = self.repository_lock(&record.tenant_id, &record.id).await?;
+        let record = self
+            .store
+            .get_repository_including_deleted(&record.tenant_id, &record.id)
+            .await
+            .map_err(store_error)?;
+        match record.state.as_str() {
+            "creating" => {
+                let id = backend_id(&record)?;
+                self.backend_for(&id)
+                    .await?
+                    .create_repository(&id, &record.default_branch)
+                    .await
+                    .map_err(backend_error)?;
+                self.store
+                    .finish_repository_creation(&record.tenant_id, &record.id, self.clock.now_ms())
+                    .await
+                    .map_err(store_error)?;
+            }
+            "deleting" => {
+                self.delete_generations(&record.tenant_id, &record.id)
+                    .await?
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -557,6 +567,11 @@ impl App {
                             .map_err(store_error)?
                     }
                     None => {
+                        // Reserve nothing while the instance cannot take the
+                        // repository; a retry may then succeed (ADR-0026).
+                        if self.backends.get(&self.new_repositories).is_none() {
+                            return Err(ApiError::new(ErrorCode::BackendUnavailable));
+                        }
                         let record = self
                             .store
                             .reserve_repository_on(

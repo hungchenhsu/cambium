@@ -280,6 +280,21 @@ New repositories are created on `new_repositories`, written explicitly by
 holding a generation that is not deleted, the instance for new repositories, or
 an instance's public Git URL. Repository responses give the public Git URL of
 the active generation's instance.
+
+`Backends::connect` runs every instance's checks at once, each within 30
+seconds (`EnrouteBackend::connect` probes the capabilities of ADR-0013 and
+ADR-0015). An instance that cannot be reached in time waits, and the server
+retries its checks every 5 seconds (`Backends::retry_unavailable`). An
+instance that answers and fails a check stops startup. One reached only later
+stays refused until a restart if it lacks a capability, and is retried after
+any other failure.
+Until an instance is ready it gets no call: `backend_for` answers
+`backend_unavailable`, and its policy refuses every hook call as unavailable.
+Repository creation reserves nothing while the `new_repositories` instance is
+not ready. Startup recovery, repository recovery and the branch lifecycle
+defer a repository whose instance is not ready, without reporting it, and go
+on with the others; any other failure no longer stops the repositories after
+it.
 `cambium-server/tests/routing.rs` checks backend and hook routing with two
 recording backends, on SQLite or Postgres.
 

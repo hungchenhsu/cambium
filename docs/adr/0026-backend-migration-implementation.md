@@ -77,8 +77,8 @@ ADR-0023's intended procedure applies as written.
 - An instance that cannot be reached at startup does not stop the server,
   because one failed instance would otherwise stop every repository, including
   the `restart` that moves a repository off it. Startup logs each unreachable
-  instance prominently, and the maintenance loop retries its checks. Until an
-  instance's checks pass, Cambium sends it no call other than the checks,
+  instance prominently, and the server retries its checks in the background.
+  Until an instance's checks pass, Cambium sends it no call other than the checks,
   mints no grant that names it, refuses every hook call signed by its keys,
   and refuses `migrate start` and `restart` that name it. The capability
   probes that ADR-0015 requires before serving therefore still happen per

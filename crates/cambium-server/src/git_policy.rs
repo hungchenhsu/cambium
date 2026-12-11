@@ -49,6 +49,15 @@ impl Policy {
         }
     }
 
+    /// Until an instance's checks pass, every hook call signed by its keys is
+    /// refused, and fails closed (ADR-0026).
+    fn instance_ready(&self) -> Result<(), GitDenial> {
+        match self.app.backends.get(&self.instance) {
+            Some(_) => Ok(()),
+            None => Err(GitDenial::Unavailable),
+        }
+    }
+
     /// A hook may act only on a generation recorded on its signer's instance.
     /// The caller has already checked the token and the repository.
     async fn on_this_instance(&self, repository: &BackendRepositoryId) -> Result<(), GitDenial> {
@@ -143,6 +152,7 @@ impl Policy {
 #[async_trait]
 impl GitPolicy for Policy {
     async fn authorize(&self, request: &GitRequest) -> Result<GitGrant, GitDenial> {
+        self.instance_ready()?;
         let values: Vec<_> = request
             .headers
             .iter()
@@ -243,6 +253,7 @@ impl GitPolicy for Policy {
         repository: &BackendRepositoryId,
         refs: &[String],
     ) -> Result<Vec<String>, GitDenial> {
+        self.instance_ready()?;
         if self.internal_context(bytes, repository).await? {
             return Ok(refs.to_vec());
         }
@@ -270,6 +281,7 @@ impl GitPolicy for Policy {
         repository: &BackendRepositoryId,
         commands: &[GitCommand],
     ) -> Result<Vec<Option<String>>, GitDenial> {
+        self.instance_ready()?;
         if self.internal_context(bytes, repository).await? {
             return Ok(vec![None; commands.len()]);
         }
@@ -325,6 +337,7 @@ impl GitPolicy for Policy {
         repository: &BackendRepositoryId,
         commands: &[GitCommand],
     ) -> Result<(), GitDenial> {
+        self.instance_ready()?;
         if self.internal_context(bytes, repository).await? {
             return Ok(());
         }

@@ -303,9 +303,19 @@ impl Config {
                         };
                         // Name the instance whose key cannot be used.
                         read().map_err(|error| {
+                            // A refusal from the private-file checks says why
+                            // in its reason.
+                            let why = match error.downcast_ref::<ApiError>() {
+                                Some(refusal) => refusal
+                                    .details
+                                    .get("reason")
+                                    .and_then(|reason| reason.as_str())
+                                    .map_or_else(|| error.to_string(), str::to_owned),
+                                None => error.to_string(),
+                            };
                             ApiError::invalid(
                                 &format!("backends.{name}.hook_public_keys"),
-                                &format!("Cannot use the hook key {file}: {error}"),
+                                &format!("Cannot use the hook key {file}: {why}"),
                             )
                             .into()
                         })
