@@ -1,0 +1,220 @@
+# Object storage for Enroute (S3-compatible)
+
+By default the local setups keep Enroute's objects in a directory
+(`file://`). This guide moves them to an S3-compatible bucket. Only Enroute's
+configuration changes. Cambium's own configuration, its metadata store, and
+its API stay the same, because Cambium never reads the bucket
+([ADR-0002](adr/0002-git-compatible-edge.md)).
+
+Read [what was tested](#what-was-tested) before relying on this for data you
+cannot lose.
+
+## What goes where
+
+| Place | Holds | With an S3 bucket |
+| --- | --- | --- |
+| Bucket | Repository layers, checkpoints of repository state, and the registry nodes use to find each other | In the object store |
+| `node.data_dir` | Enroute's replicated log and node state | Still on a local disk that must persist |
+| Cambium metadata store | Tenants, tokens, repository and generation mapping, keys | Unchanged |
+
+Moving to a bucket does not make the node disk disposable. Enroute's own
+[storage documentation](https://github.com/enroute-sh/enroute/blob/bc0dc6efce9cbbce9a5368e594a9b28f18a12d40/docs/operate/storage-backends.md)
+says a node that loses `data_dir` starts again as a new node and does not
+recover its old identity. Cambium has not tested recovering a deployment from
+the bucket alone, so keep the node disk on persistent storage and back it up.
+
+## Bucket requirements
+
+- Use one bucket, or one prefix in a bucket, for one deployment. Never point
+  two deployments at the same prefix.
+- Keep the bucket private. Configure access control and encryption at rest in
+  the storage provider; Enroute provides neither.
+- Give the credentials read, write, list, and delete on that prefix. Enroute
+  deletes layer objects when it reclaims storage.
+- The service must honour conditional writes (`If-Match` and `If-None-Match`
+  on PUT). Enroute changes repository state by compare-and-swap, so a service
+  that ignores these headers can lose updates without an error. This was not
+  checked for the tested service.
+- Add a lifecycle rule that aborts incomplete multipart uploads after one day
+  (`AbortIncompleteMultipartUpload`). Enroute's documentation asks for it:
+  an interrupted large upload leaves parts that no listing shows.
+- Do not add lifecycle rules that expire or move the objects themselves.
+  Enroute decides when an object is no longer needed.
+
+## Configure Enroute
+
+Replace the `[bucket]` table. Backend options go in the URI query.
+Credentials in the URI query are rejected.
+
+```toml
+[bucket]
+uri = "s3://my-bucket/cambium?region=us-east-1"
+
+[bucket.credentials]
+access_key_id = "${AWS_ACCESS_KEY_ID}"
+secret_access_key = "${AWS_SECRET_ACCESS_KEY}"
+```
+
+For an S3-compatible service that is not AWS, add its endpoint:
+
+```toml
+[bucket]
+uri = "s3://my-bucket/cambium?endpoint=https://s3.example.net&region=us-east-1"
+```
+
+- `${NAME}` expands an environment variable when Enroute loads the file. A
+  missing variable stops loading. Keep the secret out of the file and out of
+  command-line arguments.
+- `[bucket.credentials]` is optional. Without it, Enroute's object store
+  client reads every `AWS_*` variable in its environment: static keys first,
+  then web identity, ECS task, or EKS Pod Identity credentials, and finally
+  the instance metadata service. Only environment keys and the metadata
+  service fallback were observed in the test. Enroute's documentation prefers
+  workload credentials, such as an instance role, over explicit keys.
+- Keep unrelated `AWS_*` variables out of Enroute's environment. One such as
+  `AWS_ENDPOINT_URL_S3` changes where requests go.
+- `allow_http=true` permits a plain HTTP endpoint. Use it only for a store on
+  loopback or a private network. Without TLS, the credentials' signatures and
+  all repository contents cross the network unencrypted.
+- Leave the rest of the file as it is: all four hooks enabled and
+  `git.create_on_push = false`
+  ([local development](local-development.md#start-both-processes)).
+
+### Native processes
+
+Start from [examples/enroute-local.toml](../examples/enroute-local.toml) and
+change `[bucket]` as above. Export `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY` from your secret store, not by typing the values into
+a command, then start Enroute as in
+[local development](local-development.md#start-both-processes):
+
+```sh
+CAMBIUM_DATA_DIR="$PWD/.cambium" \
+ENROUTE_HOOK_SIGNING_KEY="$(cat .cambium/hook-signing.pem)" \
+  target/enroute/target/debug/enroute \
+  --config "file://$PWD/enroute-s3.toml" serve
+```
+
+### Compose
+
+The image contains [deploy/enroute.toml](../deploy/enroute.toml). Copy it,
+change `[bucket]`, and mount the copy over it with an override file:
+
+```yaml
+# compose.s3.yaml
+services:
+  enroute:
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY}
+    volumes:
+      - ./enroute-s3.toml:/etc/enroute.toml:ro
+```
+
+```sh
+export COMPOSE_FILE=compose.yaml:compose.s3.yaml
+docker compose up -d --wait
+```
+
+Keep `COMPOSE_FILE` set for every later `docker compose` command. A command
+that reads only `compose.yaml` recreates the `enroute` container from the
+image's `file://` configuration, on top of node state that belongs to the
+bucket. The test passed both files with `-f`; `COMPOSE_FILE` is Compose's
+documented equivalent.
+
+The mounted file must be readable by UID 10001, which the container runs as.
+
+`deploy/enroute.toml` also has a `[layers]` table for the quickstart: every
+push is uploaded as a layer (`inline_layer = 0`), with a one-second sweep and
+three-second retention. Removing the table from your copy restores Enroute's
+defaults, which this guide's test did not use.
+
+The `enroute-data` volume still holds the node state. Use this for a new
+deployment only. Changing the URI of an existing deployment does not move its
+repositories, and removing its volumes deletes them.
+
+## Check the connection
+
+```sh
+enroute diagnose --config "file://$PWD/enroute-s3.toml"
+```
+
+The line `ok    object store: reachable` means Enroute can reach the store and
+read the prefix with these credentials. It does not check write or delete
+permission; the agent loop below does.
+The command needs the same environment variables as `serve`. Before the node
+runs, its `/status` check fails; that is expected. Typical failures:
+
+| Output | Cause |
+| --- | --- |
+| `403 Forbidden` with `SignatureDoesNotMatch` (observed), or another 403 such as `InvalidAccessKeyId` | Wrong key or secret |
+| A long wait, then an error naming `169.254.169.254` | No credentials found, so Enroute tried the instance metadata service |
+
+Then run the agent loop from the [quickstart](quickstart.md). It writes,
+expires a branch, waits for reclamation, and clones with stock Git.
+
+## Reclamation in a bucket
+
+When Cambium compacts a repository it deletes the old backend generation
+([branch lifecycle](branch-lifecycle.md)). Enroute's sweep then deletes that
+generation's layer objects from the bucket. With Enroute's defaults the sweep
+runs every hour and keeps an unnamed layer for six hours, so storage is
+returned hours after compaction, not at once.
+
+After the sweep, a few small objects of the old generation remain under the
+prefix (`epochs`, `maintainer`, `state`, and a marker under `trash/`). In the
+test they totalled about 310 bytes for the one old generation.
+
+## Backup
+
+[Backup and restore](backup.md) covers the `file://` deployment only.
+**Do not run `scripts/compose_backup.py` on an S3 deployment.** From reading
+the script, not from running it against a bucket:
+
+- It archives the metadata and the node state, accepts them as complete, and
+  leaves every repository layer out. Such a backup cannot be restored on its
+  own.
+- It calls `docker compose` itself. Without `COMPOSE_FILE` set as above, it
+  restarts `enroute` from the image's `file://` configuration.
+
+Until a tested procedure exists, back up an S3 deployment by hand: stop
+`cambium` and `enroute`, then copy the metadata store, the node disk, and the
+bucket prefix at that same stopped point, and keep the three together. This
+sequence follows from the rule in the backup guide that both parts must match;
+it has not been tested with a bucket.
+
+## What was tested
+
+On 2026-12-11, with the pinned Enroute `0.3.0-cambium.2`, one node, and
+SeaweedFS 4.57 as the S3-compatible service with an enforced access key. The
+native processes reached it on loopback, and the compose deployment through
+`host.docker.internal` on Docker Desktop for macOS, both over plain HTTP with
+`allow_http=true`. Both used `inline_layer = 0`, a one-second sweep with
+three-second retention, and the quickstart's compaction timings. Each check
+ran once, with release builds:
+
+- The quickstart's agent loop passed with native processes and with the
+  compose deployment: write without a checkout, idempotent replay, read, a
+  scratch branch that expires, compaction to a new generation, and a clone
+  with stock Git.
+- The bucket then held the active generation's layer and no layer of the old
+  generation. The compose `enroute-data` volume held no objects directory.
+- After `SIGKILL` of both native processes and a restart, a fresh clone
+  returned the same commit. A commit pushed with stock Git was readable from
+  another clone.
+- `enroute diagnose` passed with credentials in `[bucket.credentials]` and
+  with credentials only in the environment, and failed as described above with
+  a wrong secret and with none.
+
+Not tested:
+
+- AWS S3 itself and other providers, TLS endpoints, and workload credentials.
+- Whether the service enforces conditional writes.
+- The `gs://` and `az://` stores that Enroute also accepts.
+- More than one Enroute node.
+- Loss of the node disk, and backup and restore with a bucket.
+- Enroute's default `inline_layer` and sweep timings, and performance.
+- A Linux Docker host.
+- `scripts/verify_compose.py`, which inspects the `file://` layout.
+
+These checks were run by hand. They are not in CI.

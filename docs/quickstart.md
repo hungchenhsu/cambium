@@ -115,5 +115,7 @@ To deliberately erase this disposable deployment, `docker compose down --volumes
 removes its database, keys, and every repository. Do not use that command on data
 you intend to retain.
 
-Use [local development](local-development.md) for running the binaries directly,
+Use [object storage](object-storage.md) to keep Enroute's objects in an
+S3-compatible bucket. Use [local development](local-development.md) for
+running the binaries directly,
 and [branch lifecycle](branch-lifecycle.md) for recovery and timing details.

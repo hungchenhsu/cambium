@@ -23,6 +23,7 @@ Everything committed to this repository is in English: code, comments, documenta
 - `.github/`: issue and pull request templates, `CODEOWNERS`, and the DCO workflow.
 - `crates/`: protocol, backend contracts, conformance fixtures, SQLite store, Enroute adapter, and shared operations. Layout and boundaries: `docs/development.md`.
 - `compose.yaml`, `Dockerfile`, `deploy/`, and `docs/quickstart.md`: local container deployment; `examples/agent-loop.py` and `scripts/verify_compose.py` verify the agent loop and network/storage boundaries.
+- `docs/object-storage.md`: keeping Enroute's objects in an S3-compatible bucket, and what was tested.
 - `examples/gitea-handoff/`: local demo that hands agent commits from Cambium to a Gitea pull request; run end to end by hand, not covered by CI.
 - `docs/gitea-handoff.md`: using Cambium alongside an existing forge, and the handoff's limits.
 - `scripts/check_licenses.py`, `deny.toml`: the workspace license rule and dependency allow-list.
