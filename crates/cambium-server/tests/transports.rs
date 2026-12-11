@@ -15,7 +15,8 @@ use cambium_server::{
     service::{App, Clock, SystemClock},
     transport::{PublicState, hook_router, public_router},
 };
-use cambium_store::{Bootstrap, SqliteStore, Store, TokenSettings};
+use cambium_store::Bootstrap;
+use common::metadata::{TestMetadata, TestPostgres};
 use reqwest::{Client, Response};
 use serde_json::{Value, json};
 
@@ -97,14 +98,8 @@ async fn http_mcp_and_stock_git_share_live_authorization() {
     let server =
         common::Server::start_with_hooks(Some((&endpoint, &signing.to_pem().unwrap()))).await;
     let directory = tempfile::tempdir().unwrap();
-    let store = Arc::new(
-        SqliteStore::open(
-            directory.path().join("metadata.sqlite"),
-            TokenSettings::default(),
-        )
-        .await
-        .unwrap(),
-    );
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
     let now = SystemClock.now_ms();
     let mut users = Vec::new();
     for slug in ["tenant-a", "tenant-b"] {
@@ -970,12 +965,22 @@ async fn start_binary(path: &Path, api: &Api, stderr: std::process::Stdio) -> Pr
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
 async fn binary_uses_private_files_and_preserves_encrypted_replay_across_restart() {
-    use cambium_server::deployment::{self, Config};
+    use cambium_server::deployment::{self, Config, MetadataStore};
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("private");
-    deployment::initialize(&path, &Config::default(), None)
-        .await
-        .unwrap();
+    let postgres = TestPostgres::from_env().await;
+    let mut initial = Config::default();
+    if postgres.is_some() {
+        initial.metadata.store = MetadataStore::Postgres;
+    }
+    deployment::initialize(
+        &path,
+        &initial,
+        postgres.as_ref().map(|database| database.url.as_str()),
+    )
+    .await
+    .unwrap();
+    let metadata = TestMetadata::deployment(&path, postgres);
     let public_socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let hook_socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let endpoint = format!(
@@ -991,6 +996,7 @@ async fn binary_uses_private_files_and_preserves_encrypted_replay_across_restart
         backend_endpoint: backend.api.clone(),
         backend_git_url: backend.git.clone(),
         public_git_url: backend.git.clone(),
+        metadata: initial.metadata.clone(),
         ..Config::default()
     };
     std::fs::write(path.join("cambium.toml"), toml::to_string(&config).unwrap()).unwrap();
@@ -1041,11 +1047,12 @@ async fn binary_uses_private_files_and_preserves_encrypted_replay_across_restart
     let repository = &created["repository_id"];
     let minted = api.success(token, "mint_token", json!({"identity_id": user["identity_id"], "scope": "repo:read", "ttl_seconds": 1800, "idempotency_key": "credential"})).await;
     let write = api.success(token, "write_changeset", json!({"repository_id": repository, "message": "persistent", "changes": [{"action": "put", "path": "data", "contents": "persisted"}], "idempotency_key": "write"})).await;
-    check_provenance_log(&api, token, repository, &path, diagnostics.path()).await;
+    check_provenance_log(&api, token, repository, &metadata, diagnostics.path()).await;
     let url = format!("{}binary/restart.git", backend.git);
     git(directory.path(), Some(token), &["ls-remote", &url], true);
     drop(process);
-    let _process = start_binary(&path, &api, std::process::Stdio::inherit()).await;
+    metadata.wait_for_writer_release().await;
+    let mut process = start_binary(&path, &api, std::process::Stdio::inherit()).await;
     let replay = api.operation(token, "mint_token", json!({"identity_id": user["identity_id"], "scope": "repo:read", "ttl_seconds": 1800, "idempotency_key": "credential"})).await;
     assert_eq!(replay.headers()["idempotent-replayed"], "true");
     assert_eq!(replay.json::<Value>().await.unwrap(), minted);
@@ -1057,20 +1064,40 @@ async fn binary_uses_private_files_and_preserves_encrypted_replay_across_restart
         )
         .await;
     assert_eq!(read["contents"], "persisted");
-    let revoked = Command::new(env!("CARGO_BIN_EXE_cambium"))
-        .arg("--data-dir")
-        .arg(&path)
-        .args([
-            "admin",
-            "revoke-token",
-            "--tenant-id",
-            user["tenant_id"].as_str().unwrap(),
-            "--token-id",
-            user["token_id"].as_str().unwrap(),
-        ])
-        .output()
-        .unwrap();
-    assert!(revoked.status.success());
+    let revoke = || {
+        Command::new(env!("CARGO_BIN_EXE_cambium"))
+            .arg("--data-dir")
+            .arg(&path)
+            .args([
+                "--json",
+                "admin",
+                "revoke-token",
+                "--tenant-id",
+                user["tenant_id"].as_str().unwrap(),
+                "--token-id",
+                user["token_id"].as_str().unwrap(),
+            ])
+            .output()
+            .unwrap()
+    };
+    if metadata.postgres().is_some() {
+        // One writer per database (ADR-0020): host commands are refused while it serves.
+        let refused = revoke();
+        assert!(!refused.status.success());
+        let body: Value = serde_json::from_slice(&refused.stderr).unwrap();
+        assert_eq!(
+            body["error"]["details"]["reason"],
+            "Another Cambium server owns this database"
+        );
+        drop(process);
+        metadata.wait_for_writer_release().await;
+        assert!(revoke().status.success());
+        metadata.wait_for_writer_release().await;
+        process = start_binary(&path, &api, std::process::Stdio::inherit()).await;
+    } else {
+        // SQLite host commands run beside the server.
+        assert!(revoke().status.success());
+    }
     assert_eq!(
         api.operation(
             token,
@@ -1082,6 +1109,7 @@ async fn binary_uses_private_files_and_preserves_encrypted_replay_across_restart
         401
     );
     git(directory.path(), Some(token), &["ls-remote", &url], false);
+    drop(process);
 }
 
 /// Force the write after the commit to fail, then check what a server operator sees.
@@ -1089,17 +1117,10 @@ async fn check_provenance_log(
     api: &Api,
     token: &str,
     repository: &Value,
-    data: &Path,
+    metadata: &TestMetadata,
     diagnostics: &Path,
 ) {
-    use sqlx::Connection as _;
-    let mut connection = sqlx::SqliteConnection::connect_with(
-        &sqlx::sqlite::SqliteConnectOptions::new().filename(data.join("metadata.sqlite")),
-    )
-    .await
-    .unwrap();
-    sqlx::query("CREATE TRIGGER fail_provenance BEFORE INSERT ON commit_provenance BEGIN SELECT RAISE(ABORT, 'private-store-detail'); END")
-        .execute(&mut connection).await.unwrap();
+    metadata.fail_provenance("private-store-detail").await;
     let reply = api.operation(token, "write_changeset", json!({
         "repository_id":repository,"idempotency_key":"private-operation-key","message":"private-message",
         "provenance":{"model":"private-model","session_id":"private-session"},
@@ -1136,10 +1157,7 @@ async fn check_provenance_log(
     ] {
         assert!(!log.contains(private), "a private value reached the log");
     }
-    sqlx::query("DROP TRIGGER fail_provenance")
-        .execute(&mut connection)
-        .await
-        .unwrap();
+    metadata.restore_provenance().await;
 }
 
 #[path = "transports/git_edge.rs"]

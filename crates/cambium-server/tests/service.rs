@@ -7,8 +7,8 @@ use cambium_server::{
     secrets::{new_token, token_hash},
     service::{App, Clock, Reply},
 };
-use cambium_store::operations::OperationsStore;
-use cambium_store::{Bootstrap, SqliteStore, Store, TokenSettings};
+use cambium_store::Bootstrap;
+use common::metadata::TestMetadata;
 use serde_json::{Value, json};
 use std::sync::{
     Arc,
@@ -142,13 +142,8 @@ fn error(reply: Reply, code: &str) {
 #[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
 async fn shared_operations_preserve_authorization_bytes_and_idempotent_effects() {
     let server = common::Server::start().await;
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("metadata.sqlite");
-    let store = Arc::new(
-        SqliteStore::open(&path, TokenSettings::default())
-            .await
-            .unwrap(),
-    );
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
     let clock = Arc::new(TestClock(AtomicI64::new(NOW)));
     let backend = Arc::new(FaultBackend {
         backend: server.backend.clone(),
@@ -365,15 +360,7 @@ async fn shared_operations_preserve_authorization_bytes_and_idempotent_effects()
     );
     // A failed provenance write never turns the applied commit into an error.
     {
-        use sqlx::Connection as _;
-        let mut connection =
-            sqlx::SqliteConnection::connect(&format!("sqlite://{}", path.display()))
-                .await
-                .unwrap();
-        sqlx::query("CREATE TRIGGER fail_provenance BEFORE INSERT ON commit_provenance BEGIN SELECT RAISE(ABORT, 'injected'); END")
-            .execute(&mut connection)
-            .await
-            .unwrap();
+        metadata.fail_provenance("injected").await;
         let unrecorded = success(
             call(
                 &app,
@@ -385,11 +372,7 @@ async fn shared_operations_preserve_authorization_bytes_and_idempotent_effects()
         );
         assert_eq!(unrecorded["provenance_recorded"], false);
         assert_eq!(unrecorded["parent_commit_id"], claimed["commit_id"]);
-        sqlx::query("DROP TRIGGER fail_provenance")
-            .execute(&mut connection)
-            .await
-            .unwrap();
-        connection.close().await.unwrap();
+        metadata.restore_provenance().await;
         error(
             call(
                 &app,
@@ -566,11 +549,15 @@ async fn shared_operations_preserve_authorization_bytes_and_idempotent_effects()
             .await
             .is_err()
     );
-    check_completion_retry(&app, token, &principal.tenant_id, &path).await;
-    store.close().await;
-    let bytes = std::fs::read(&path).unwrap();
-    for secret in [token.as_bytes(), reader.as_bytes()] {
-        assert!(!bytes.windows(secret.len()).any(|v| v == secret));
+    check_completion_retry(&app, token, &principal.tenant_id, &metadata).await;
+    metadata.close().await;
+    let bytes = metadata.stored_bytes().await;
+    for secret in [token.as_str(), reader] {
+        // Postgres renders byte columns as hex, so look for that form too.
+        let hex = data_encoding::HEXLOWER.encode(secret.as_bytes());
+        for needle in [secret.as_bytes(), hex.as_bytes()] {
+            assert!(!bytes.windows(needle.len()).any(|v| v == needle));
+        }
     }
 }
 
@@ -578,28 +565,32 @@ async fn check_completion_retry(
     app: &Arc<App>,
     token: &str,
     tenant: &cambium_protocol::TenantId,
-    path: &std::path::Path,
+    metadata: &TestMetadata,
 ) {
-    use sqlx::{Connection as _, SqliteConnection, sqlite::SqliteConnectOptions};
     use std::time::Duration;
 
-    let mut observer = SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(path))
-        .await
-        .unwrap();
-    sqlx::query("CREATE TABLE completion_attempts (attempt INTEGER NOT NULL)")
-        .execute(&mut observer)
-        .await
-        .unwrap();
-    // RAISE(FAIL) retains the witness inserted before rejecting the update.
-    sqlx::query(
-        "CREATE TRIGGER delay_completion BEFORE UPDATE ON idempotency
+    // The witness must survive the rejected update: SQLite's RAISE(FAIL) keeps
+    // an earlier insert, and a Postgres sequence advance is not rolled back.
+    metadata
+        .execute(
+            "CREATE TABLE completion_attempts (attempt INTEGER NOT NULL);
+             CREATE TRIGGER delay_completion BEFORE UPDATE ON idempotency
                  WHEN NEW.key = 'completion-retry' AND NEW.state = 'complete'
                  BEGIN INSERT INTO completion_attempts VALUES (1);
-                 SELECT RAISE(FAIL, 'fixture storage outage'); END",
-    )
-    .execute(&mut observer)
-    .await
-    .unwrap();
+                 SELECT RAISE(FAIL, 'fixture storage outage'); END;",
+            "CREATE SEQUENCE completion_attempts;
+             CREATE FUNCTION delay_completion() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN
+                 IF NEW.key = 'completion-retry' AND NEW.state = 'complete' THEN
+                     PERFORM nextval('completion_attempts');
+                     RAISE EXCEPTION 'fixture storage outage';
+                 END IF;
+                 RETURN NEW;
+             END $$;
+             CREATE TRIGGER delay_completion BEFORE UPDATE ON idempotency
+                 FOR EACH ROW EXECUTE FUNCTION delay_completion();",
+        )
+        .await;
     let input = json!({"name":"completion-retry", "idempotency_key":"completion-retry"});
     let task = tokio::spawn({
         let app = app.clone();
@@ -609,12 +600,14 @@ async fn check_completion_retry(
     });
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
-            let rejected: bool =
-                sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM completion_attempts)")
-                    .fetch_one(&mut observer)
-                    .await
-                    .unwrap();
-            if rejected {
+            let rejected = metadata
+                .text(
+                    "SELECT 'yes' FROM completion_attempts WHERE ? = '' LIMIT 1",
+                    "SELECT 'yes' FROM completion_attempts WHERE is_called AND $1 = ''",
+                    "",
+                )
+                .await;
+            if rejected.is_some() {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -622,18 +615,25 @@ async fn check_completion_retry(
     })
     .await
     .expect("the completion write must have failed before retrying");
-    let applied_id: String = sqlx::query_scalar(
-        "SELECT id FROM repositories WHERE tenant_id = ? AND name = 'completion-retry' AND state = 'ready'",
-    ).bind(tenant.as_str()).fetch_one(&mut observer).await.unwrap();
+    let applied_id = metadata
+        .text(
+            "SELECT id FROM repositories WHERE tenant_id = ? AND name = 'completion-retry' AND state = 'ready'",
+            "SELECT id FROM repositories WHERE tenant_id = $1 AND name = 'completion-retry' AND state = 'ready'",
+            tenant.as_str(),
+        )
+        .await
+        .expect("the repository was applied before the completion write");
     assert!(!task.is_finished());
     error(
         call(app, token, "create_repository", input.clone()).await,
         "idempotency_key_in_use",
     );
-    sqlx::query("DROP TRIGGER delay_completion")
-        .execute(&mut observer)
-        .await
-        .unwrap();
+    metadata
+        .execute(
+            "DROP TRIGGER delay_completion",
+            "DROP TRIGGER delay_completion ON idempotency; DROP FUNCTION delay_completion();",
+        )
+        .await;
     let reply = tokio::time::timeout(Duration::from_secs(10), task)
         .await
         .unwrap()
@@ -650,15 +650,8 @@ async fn check_completion_retry(
 #[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
 async fn a_large_tree_warning_limit_preserves_the_applied_commit_and_replay() {
     let server = common::Server::start().await;
-    let directory = tempfile::tempdir().unwrap();
-    let store = Arc::new(
-        SqliteStore::open(
-            directory.path().join("metadata.sqlite"),
-            TokenSettings::default(),
-        )
-        .await
-        .unwrap(),
-    );
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
     let secret = new_token().unwrap();
     store
         .deployment_bootstrap(

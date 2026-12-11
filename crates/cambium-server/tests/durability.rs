@@ -18,7 +18,11 @@ use cambium_server::{
     secrets::{new_token, token_hash},
     service::{App, Clock, Reply},
 };
-use cambium_store::{Bootstrap, SqliteStore, Store, TokenSettings};
+use cambium_store::{Bootstrap, compaction::CompactionStore};
+use metadata::{TestMetadata, TestPostgres};
+
+#[path = "common/metadata.rs"]
+mod metadata;
 use serde_json::{Value, json};
 
 const NOW: i64 = 1_800_000_000_000;
@@ -106,22 +110,21 @@ impl Enroute {
 
 struct Deployment {
     enroute: Enroute,
-    store: Arc<SqliteStore>,
+    store: Arc<dyn CompactionStore>,
     app: Arc<App>,
 }
 
+/// SQLite metadata lives in the deployment's `metadata` directory, so a cold
+/// copy of the directory includes it; a Postgres database is copied separately.
+fn metadata_for(root: &Path, postgres: Option<TestPostgres>) -> TestMetadata {
+    std::fs::create_dir_all(root.join("metadata")).unwrap();
+    TestMetadata::deployment(&root.join("metadata"), postgres)
+}
+
 impl Deployment {
-    async fn start(root: &Path) -> Self {
+    async fn start(root: &Path, metadata: &TestMetadata) -> Self {
         let enroute = Enroute::start(&root.join("enroute")).await;
-        std::fs::create_dir_all(root.join("metadata")).unwrap();
-        let store = Arc::new(
-            SqliteStore::open(
-                root.join("metadata/metadata.sqlite"),
-                TokenSettings::default(),
-            )
-            .await
-            .unwrap(),
-        );
+        let store = metadata.open().await;
         let app = Arc::new(App::new(
             store.clone(),
             Arc::new(enroute.backend.clone()),
@@ -150,8 +153,10 @@ impl Deployment {
     }
 
     /// A cold stop: the store closes cleanly, then Enroute is killed.
-    async fn stop(self) {
-        self.store.close().await;
+    async fn stop(self, metadata: &TestMetadata) {
+        drop(self.app);
+        drop(self.store);
+        metadata.close().await;
         self.enroute.kill();
     }
 }
@@ -192,7 +197,8 @@ fn files(root: &Path) -> Vec<PathBuf> {
 #[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
 async fn acknowledged_writes_survive_sigkill_and_a_cold_copy_of_both_directories() {
     let original = tempfile::tempdir().unwrap();
-    let deployment = Deployment::start(original.path()).await;
+    let metadata = metadata_for(original.path(), TestPostgres::from_env().await);
+    let deployment = Deployment::start(original.path(), &metadata).await;
     let secret = new_token().unwrap();
     deployment
         .store
@@ -220,10 +226,10 @@ async fn acknowledged_writes_survive_sigkill_and_a_cold_copy_of_both_directories
     let written = deployment.ok(token, "write_changeset", write.clone()).await;
 
     // SIGKILL Enroute right after the acknowledged write, then restart on the same data.
-    let Deployment { enroute, store, .. } = deployment;
-    store.close().await;
+    let Deployment { enroute, .. } = deployment;
+    metadata.close().await;
     enroute.kill();
-    let deployment = Deployment::start(original.path()).await;
+    let deployment = Deployment::start(original.path(), &metadata).await;
     let check = |deployment: &Deployment| {
         let (repo, written, write) = (repo.clone(), written.clone(), write.clone());
         let app = deployment.app.clone();
@@ -266,11 +272,15 @@ async fn acknowledged_writes_survive_sigkill_and_a_cold_copy_of_both_directories
     assert_eq!(second["parent_commit_id"], written["commit_id"]);
 
     // Cold backup: stop everything, copy both directories, start on the copy.
-    deployment.stop().await;
+    deployment.stop(&metadata).await;
     let restored = tempfile::tempdir().unwrap();
     copy_tree(original.path(), restored.path());
     assert_eq!(files(original.path()), files(restored.path()));
-    let copy = Deployment::start(restored.path()).await;
+    let copied = match metadata.postgres() {
+        Some(_) => metadata.cold_copy().await,
+        None => metadata_for(restored.path(), None),
+    };
+    let copy = Deployment::start(restored.path(), &copied).await;
     check(&copy).await;
     let tip = copy
         .ok(
@@ -284,10 +294,10 @@ async fn acknowledged_writes_survive_sigkill_and_a_cold_copy_of_both_directories
         .ok(token, "write_changeset", json!({"repository_id": repo, "message": "On the copy\n", "changes": [{"action": "put", "path": "c.txt", "contents": "c\n"}], "idempotency_key": "write-3"}))
         .await;
     assert_eq!(after["parent_commit_id"], second["commit_id"]);
-    copy.stop().await;
+    copy.stop(&copied).await;
 
     // The original is untouched by writes to the copy.
-    let original_again = Deployment::start(original.path()).await;
+    let original_again = Deployment::start(original.path(), &metadata).await;
     let missing = original_again
         .call(
             token,
@@ -300,5 +310,5 @@ async fn acknowledged_writes_survive_sigkill_and_a_cold_copy_of_both_directories
         "{}",
         missing.body
     );
-    original_again.stop().await;
+    original_again.stop(&metadata).await;
 }

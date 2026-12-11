@@ -9,9 +9,9 @@ use cambium_server::{
     secrets::{new_token, token_hash},
     service::{App, Clock, Reply},
 };
+use cambium_store::Bootstrap;
 use cambium_store::compaction::CompactionStore;
-use cambium_store::lifecycle::LifecycleStore;
-use cambium_store::{Bootstrap, SqliteStore, Store, TokenSettings};
+use common::metadata::TestMetadata;
 use serde_json::{Value, json};
 use std::sync::{
     Arc,
@@ -271,13 +271,8 @@ fn error(reply: Reply, code: &str) {
 #[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
 async fn ephemeral_ownership_survives_lost_replies_expiry_and_name_reuse() {
     let server = common::Server::start().await;
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("metadata.sqlite");
-    let store = Arc::new(
-        SqliteStore::open(&path, TokenSettings::default())
-            .await
-            .unwrap(),
-    );
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
     let clock = Arc::new(TestClock(AtomicI64::new(NOW)));
     let backend = faults(server.backend.clone());
     let mut app = Arc::new(App::new(
@@ -347,11 +342,7 @@ async fn ephemeral_ownership_survives_lost_replies_expiry_and_name_reuse() {
             1
         );
         // Reopen the database and recover the original receipt after process loss.
-        let reopened = Arc::new(
-            SqliteStore::open(&path, TokenSettings::default())
-                .await
-                .unwrap(),
-        );
+        let reopened = metadata.open().await;
         app = Arc::new(App::new(
             reopened,
             backend.clone(),
@@ -481,11 +472,7 @@ async fn ephemeral_ownership_survives_lost_replies_expiry_and_name_reuse() {
     ] {
         fault.store(true, Ordering::SeqCst);
         assert!(app.run_lifecycle_once().await.is_err());
-        let reopened = Arc::new(
-            SqliteStore::open(&path, TokenSettings::default())
-                .await
-                .unwrap(),
-        );
+        let reopened = metadata.open().await;
         let pending = reopened
             .get_branch(&principal.tenant_id, &repo_id, &branch_id)
             .await
@@ -625,15 +612,8 @@ async fn ephemeral_ownership_survives_lost_replies_expiry_and_name_reuse() {
 #[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
 async fn generation_compaction_preserves_live_hashes_and_reclaims_only_fenced_expiries() {
     let server = common::Server::start().await;
-    let directory = tempfile::tempdir().unwrap();
-    let store = Arc::new(
-        SqliteStore::open(
-            directory.path().join("metadata.sqlite"),
-            TokenSettings::default(),
-        )
-        .await
-        .unwrap(),
-    );
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
     let clock = Arc::new(TestClock(AtomicI64::new(NOW)));
     let secret = new_token().unwrap();
     let principal = store
@@ -930,15 +910,8 @@ async fn signed_internal_copies_are_scoped_revoked_and_free_old_layer_files() {
     let server =
         common::Server::start_with_options(Some((&endpoint, &signing.to_pem().unwrap())), true)
             .await;
-    let directory = tempfile::tempdir().unwrap();
-    let store = Arc::new(
-        SqliteStore::open(
-            directory.path().join("metadata.sqlite"),
-            TokenSettings::default(),
-        )
-        .await
-        .unwrap(),
-    );
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
     let clock = Arc::new(TestClock(AtomicI64::new(NOW)));
     let copies = Arc::new(ObservedCopies {
         inner: CopyTokens {
@@ -1198,7 +1171,7 @@ fn faults(backend: cambium_backend_enroute::EnrouteBackend) -> Arc<FaultBackend>
     })
 }
 fn fast_app(
-    store: Arc<SqliteStore>,
+    store: Arc<dyn CompactionStore>,
     backend: Arc<FaultBackend>,
     clock: Arc<TestClock>,
     git: &str,
@@ -1213,13 +1186,8 @@ fn fast_app(
 #[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
 async fn interrupted_stages_abort_before_switch_and_resume_after_it() {
     let server = common::Server::start().await;
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("metadata.sqlite");
-    let store = Arc::new(
-        SqliteStore::open(&path, TokenSettings::default())
-            .await
-            .unwrap(),
-    );
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
     let clock = Arc::new(TestClock(AtomicI64::new(NOW)));
     let backend = faults(server.backend.clone());
     let mut app = fast_app(store.clone(), backend.clone(), clock.clone(), &server.git);
@@ -1292,11 +1260,7 @@ async fn interrupted_stages_abort_before_switch_and_resume_after_it() {
                 .stage,
             *target
         );
-        let reopened = Arc::new(
-            SqliteStore::open(&path, TokenSettings::default())
-                .await
-                .unwrap(),
-        );
+        let reopened = metadata.open().await;
         app = fast_app(reopened, backend.clone(), clock.clone(), &server.git);
         app.recover_at_startup().await.unwrap();
         for _ in 0..8 {
@@ -1377,13 +1341,8 @@ async fn interrupted_stages_abort_before_switch_and_resume_after_it() {
 #[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
 async fn ambiguous_copies_seals_and_deletions_never_delete_an_active_or_unreconciled_generation() {
     let server = common::Server::start().await;
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("metadata.sqlite");
-    let store = Arc::new(
-        SqliteStore::open(&path, TokenSettings::default())
-            .await
-            .unwrap(),
-    );
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
     let clock = Arc::new(TestClock(AtomicI64::new(NOW)));
     let backend = faults(server.backend.clone());
     let mut app = fast_app(store.clone(), backend.clone(), clock.clone(), &server.git);
@@ -1464,11 +1423,7 @@ async fn ambiguous_copies_seals_and_deletions_never_delete_an_active_or_unreconc
     assert_ne!(updated, base);
     worker.abort();
     let _ = worker.await;
-    let reopened = Arc::new(
-        SqliteStore::open(&path, TokenSettings::default())
-            .await
-            .unwrap(),
-    );
+    let reopened = metadata.open().await;
     app = fast_app(reopened, backend.clone(), clock.clone(), &server.git);
     app.recover_at_startup().await.unwrap();
     app.run_lifecycle_once().await.unwrap();
@@ -1514,11 +1469,7 @@ async fn ambiguous_copies_seals_and_deletions_never_delete_an_active_or_unreconc
         "sealing"
     );
     assert!(backend.list_refs(&old, &[]).await.is_ok());
-    let reopened = Arc::new(
-        SqliteStore::open(&path, TokenSettings::default())
-            .await
-            .unwrap(),
-    );
+    let reopened = metadata.open().await;
     app = fast_app(reopened, backend.clone(), clock.clone(), &server.git);
     app.recover_at_startup().await.unwrap();
     app.run_lifecycle_once().await.unwrap();
@@ -1541,11 +1492,7 @@ async fn ambiguous_copies_seals_and_deletions_never_delete_an_active_or_unreconc
         backend.list_refs(&old, &[]).await,
         Err(BackendError::RepositoryNotFound)
     ));
-    let reopened = Arc::new(
-        SqliteStore::open(&path, TokenSettings::default())
-            .await
-            .unwrap(),
-    );
+    let reopened = metadata.open().await;
     let deleting = reopened
         .running_compaction(&principal.tenant_id, &repository)
         .await
@@ -1616,15 +1563,11 @@ fn git_command(directory: &std::path::Path, args: &[&str]) -> String {
 async fn reconciliation_handles_stale_cas_tags_deletions_and_a_pending_rescue_after_restart() {
     let server = common::Server::start().await;
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("metadata.sqlite");
-    let store = Arc::new(
-        SqliteStore::open(&path, TokenSettings::default())
-            .await
-            .unwrap(),
-    );
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
     let clock = Arc::new(TestClock(AtomicI64::new(NOW)));
     let backend = faults(server.backend.clone());
-    let build = |store: Arc<SqliteStore>| {
+    let build = |store: Arc<dyn CompactionStore>| {
         let mut app = App::new(
             store,
             backend.clone(),
@@ -1812,11 +1755,7 @@ async fn reconciliation_handles_stale_cas_tags_deletions_and_a_pending_rescue_af
         &checkout,
         &["push", "--force", "origin", "refs/tags/four:refs/tags/late"],
     );
-    app = build(Arc::new(
-        SqliteStore::open(&path, TokenSettings::default())
-            .await
-            .unwrap(),
-    ));
+    app = build(metadata.open().await);
     app.recover_at_startup().await.unwrap();
     app.run_lifecycle_once().await.unwrap();
     let actual = backend.list_refs(&new, &[]).await.unwrap();
@@ -1913,15 +1852,8 @@ async fn reconciliation_handles_stale_cas_tags_deletions_and_a_pending_rescue_af
 #[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
 async fn an_all_ephemeral_repository_compacts_to_an_empty_generation() {
     let server = common::Server::start().await;
-    let directory = tempfile::tempdir().unwrap();
-    let store = Arc::new(
-        SqliteStore::open(
-            directory.path().join("metadata.sqlite"),
-            TokenSettings::default(),
-        )
-        .await
-        .unwrap(),
-    );
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
     let clock = Arc::new(TestClock(AtomicI64::new(NOW)));
     let backend = faults(server.backend.clone());
     let mut application = App::new(
@@ -2016,15 +1948,8 @@ async fn an_all_ephemeral_repository_compacts_to_an_empty_generation() {
 #[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
 async fn failed_verification_aborts_and_repository_deletion_waits_for_copy() {
     let server = common::Server::start().await;
-    let directory = tempfile::tempdir().unwrap();
-    let store = Arc::new(
-        SqliteStore::open(
-            directory.path().join("metadata.sqlite"),
-            TokenSettings::default(),
-        )
-        .await
-        .unwrap(),
-    );
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
     let clock = Arc::new(TestClock(AtomicI64::new(NOW)));
     let backend = faults(server.backend.clone());
     let app = fast_app(store.clone(), backend.clone(), clock, &server.git);
@@ -2165,13 +2090,8 @@ async fn failed_verification_aborts_and_repository_deletion_waits_for_copy() {
 #[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
 async fn orphan_sweeps_are_bounded_and_still_remove_late_temporary_refs() {
     let server = common::Server::start().await;
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("metadata.sqlite");
-    let store = Arc::new(
-        SqliteStore::open(&path, TokenSettings::default())
-            .await
-            .unwrap(),
-    );
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
     let clock = Arc::new(TestClock(AtomicI64::new(NOW)));
     let backend = faults(server.backend.clone());
     let mut app = fast_app(store.clone(), backend.clone(), clock.clone(), &server.git);
@@ -2236,11 +2156,7 @@ async fn orphan_sweeps_are_bounded_and_still_remove_late_temporary_refs() {
         })
         .collect::<Vec<_>>();
     backend.update_refs(&active, &updates).await.unwrap();
-    let reopened = Arc::new(
-        SqliteStore::open(&path, TokenSettings::default())
-            .await
-            .unwrap(),
-    );
+    let reopened = metadata.open().await;
     app = fast_app(reopened, backend.clone(), clock.clone(), &server.git);
     app.recover_at_startup().await.unwrap();
     backend.list_refs_calls.store(0, Ordering::SeqCst);
@@ -2278,8 +2194,8 @@ async fn orphan_sweeps_are_bounded_and_still_remove_late_temporary_refs() {
 
 struct ReconciliationFixture {
     server: common::Server,
-    directory: tempfile::TempDir,
-    store: Arc<SqliteStore>,
+    metadata: TestMetadata,
+    store: Arc<dyn CompactionStore>,
     clock: Arc<TestClock>,
     backend: Arc<FaultBackend>,
     app: Arc<App>,
@@ -2297,15 +2213,8 @@ impl ReconciliationFixture {
 
     async fn start_with_ephemeral(ephemeral: bool) -> Self {
         let server = common::Server::start().await;
-        let directory = tempfile::tempdir().unwrap();
-        let store = Arc::new(
-            SqliteStore::open(
-                directory.path().join("metadata.sqlite"),
-                TokenSettings::default(),
-            )
-            .await
-            .unwrap(),
-        );
+        let metadata = TestMetadata::new().await;
+        let store = metadata.open().await;
         let clock = Arc::new(TestClock(AtomicI64::new(NOW)));
         let backend = faults(server.backend.clone());
         let mut app = App::new(
@@ -2365,7 +2274,7 @@ impl ReconciliationFixture {
         }
         Self {
             server,
-            directory,
+            metadata,
             store,
             clock,
             backend,
@@ -2420,14 +2329,7 @@ impl ReconciliationFixture {
     }
 
     async fn restart(&mut self) {
-        self.store = Arc::new(
-            SqliteStore::open(
-                self.directory.path().join("metadata.sqlite"),
-                TokenSettings::default(),
-            )
-            .await
-            .unwrap(),
-        );
+        self.store = self.metadata.open().await;
         let mut app = App::new(
             self.store.clone(),
             self.backend.clone(),
@@ -2669,15 +2571,8 @@ async fn expiry_persists_its_decision_when_the_wall_clock_moves_back() {
     }
 
     let server = common::Server::start().await;
-    let directory = tempfile::tempdir().unwrap();
-    let store = Arc::new(
-        SqliteStore::open(
-            directory.path().join("metadata.sqlite"),
-            TokenSettings::default(),
-        )
-        .await
-        .unwrap(),
-    );
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
     let app = App::new(
         store.clone(),
         Arc::new(server.backend.clone()),

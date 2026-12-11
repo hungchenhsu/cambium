@@ -112,3 +112,5 @@ impl Server {
         panic!("Enroute did not become ready");
     }
 }
+
+pub mod metadata;
