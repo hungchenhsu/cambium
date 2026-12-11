@@ -9,41 +9,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from contextlib import asynccontextmanager
 import json
 import os
 from pathlib import Path
 import secrets
 import subprocess
-from typing import Any, AsyncIterator
 from uuid import uuid4
 
-import httpx2
-from mcp.client.session import ClientSession
-from mcp.client.streamable_http import streamable_http_client
-
-
-@asynccontextmanager
-async def connect(url: str, token: str) -> AsyncIterator[ClientSession]:
-    """Keep credentials in headers and the client environment only."""
-    headers = {"Authorization": f"Bearer {token}"}
-    async with httpx2.AsyncClient(headers=headers, trust_env=False) as http:
-        async with streamable_http_client(
-            url, http_client=http
-        ) as (read, write):
-            async with ClientSession(read, write) as session:
-                await session.initialize()
-                yield session
-
-
-async def call(
-    session: ClientSession, name: str, arguments: dict[str, Any]
-) -> dict[str, Any]:
-    """Treat a structured operation error as a failed step."""
-    result = await session.call_tool(name, arguments)
-    if result.is_error or not isinstance(result.structured_content, dict):
-        raise RuntimeError(f"{name}: {result.structured_content}")
-    return result.structured_content
+from cambium_mcp import call, connect, provision
 
 
 def clone(url: str, token: str, destination: Path, expected: str) -> None:
@@ -73,19 +46,11 @@ async def main(args: argparse.Namespace) -> None:
     credential = json.loads(args.credential_file.read_text())
     name = f"agent-demo-{uuid4().hex[:12]}"
     async with connect(args.mcp_url, credential["token"]) as operator:
-        repository = await call(operator, "create_repository", {
-            "name": name, "idempotency_key": f"{name}-create",
-        })
+        repository, _, token = await provision(
+            operator, credential["identity_id"], name,
+        )
         repo = repository["repository_id"]
-        agent = await call(operator, "create_identity", {
-            "kind": "agent", "name": name,
-            "owner_id": credential["identity_id"],
-        })
-        delegated = await call(operator, "mint_token", {
-            "identity_id": agent["identity_id"], "scope": "repo:write",
-            "repositories": [repo], "ttl_seconds": 300,
-        })
-        async with connect(args.mcp_url, delegated["token"]) as session:
+        async with connect(args.mcp_url, token) as session:
             write = {
                 "repository_id": repo,
                 "message": "An agent writes without a checkout",
@@ -158,7 +123,7 @@ async def main(args: argparse.Namespace) -> None:
             destination = args.checkout_parent / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             await asyncio.to_thread(
-                clone, repository["git_url"], delegated["token"], destination,
+                clone, repository["git_url"], token, destination,
                 commit["commit_id"],
             )
             print(json.dumps({
