@@ -990,6 +990,10 @@ async fn binary_uses_private_files_and_preserves_encrypted_replay_across_restart
     );
     let signing = std::fs::read_to_string(path.join("hook-signing.pem")).unwrap();
     let backend = common::Server::start_with_hooks(Some((&endpoint, &signing))).await;
+    let closed = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
     let config = Config {
         api_listen: public_socket.local_addr().unwrap(),
         hooks_listen: hook_socket.local_addr().unwrap(),
@@ -998,8 +1002,37 @@ async fn binary_uses_private_files_and_preserves_encrypted_replay_across_restart
         backend_git_url: Some(backend.git.clone()),
         public_git_url: Some(backend.git.clone()),
         metadata: initial.metadata.clone(),
+        // A second instance that cannot be reached does not stop the server
+        // (ADR-0026).
+        backends: [(
+            "spare".to_owned(),
+            cambium_server::deployment::InstanceConfig {
+                endpoint: format!("http://{closed}"),
+                git_url: format!("http://{closed}/"),
+                public_git_url: format!("http://{closed}/"),
+                hook_public_keys: vec!["spare-hook.pem".into()],
+            },
+        )]
+        .into(),
         ..Config::default()
     };
+    {
+        use std::{io::Write as _, os::unix::fs::OpenOptionsExt as _};
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path.join("spare-hook.pem"))
+            .unwrap()
+            .write_all(
+                SigningKey::from_seed(&[9; 32])
+                    .verifying_key()
+                    .to_pem()
+                    .unwrap()
+                    .as_bytes(),
+            )
+            .unwrap();
+    }
     std::fs::write(path.join("cambium.toml"), toml::to_string(&config).unwrap()).unwrap();
     let api = Api {
         client: Client::builder().no_proxy().build().unwrap(),
@@ -1049,6 +1082,11 @@ async fn binary_uses_private_files_and_preserves_encrypted_replay_across_restart
     let minted = api.success(token, "mint_token", json!({"identity_id": user["identity_id"], "scope": "repo:read", "ttl_seconds": 1800, "idempotency_key": "credential"})).await;
     let write = api.success(token, "write_changeset", json!({"repository_id": repository, "message": "persistent", "changes": [{"action": "put", "path": "data", "contents": "persisted"}], "idempotency_key": "write"})).await;
     check_provenance_log(&api, token, repository, &metadata, diagnostics.path()).await;
+    let logged = std::fs::read_to_string(diagnostics.path()).unwrap();
+    assert!(
+        logged.contains("backend instance spare cannot be reached"),
+        "{logged}"
+    );
     let url = format!("{}binary/restart.git", backend.git);
     git(directory.path(), Some(token), &["ls-remote", &url], true);
     drop(process);

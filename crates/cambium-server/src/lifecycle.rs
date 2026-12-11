@@ -305,7 +305,9 @@ impl App {
                 Ok::<_, ApiError>(())
             }
             .await;
-            if let Err(failure) = result {
+            if let Err(failure) = result
+                && !self.waits_for_instance(&repository, &failure).await
+            {
                 error = Some(failure);
             }
         }

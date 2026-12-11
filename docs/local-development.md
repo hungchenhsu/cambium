@@ -127,8 +127,19 @@ hook_public_keys = ["east-hook-public.pem"]
   top-level fields or none. Defining `[backends.default]` as well as the
   top-level fields fails to load.
 - Startup fails while an existing repository has a generation on an
-  instance that the configuration omits, and while any instance cannot be
-  reached.
+  instance that the configuration omits, or when an instance answers but fails
+  its checks, for example by lacking a capability Cambium needs.
+- An instance that cannot be reached, or does not answer its checks within 30
+  seconds, does not stop the server. Startup logs a `WARNING` naming it, the
+  server retries its checks every 5 seconds, and the warning repeats every 5
+  minutes while any instance is unavailable. Until the checks pass, its
+  repositories answer `backend_unavailable`, new repositories are not created
+  on it, its hooks are refused, and interrupted work on it waits while every
+  other repository goes on. An instance that is reached later but lacks a
+  capability stays unavailable until a restart passes the checks. An
+  `endpoint` that points at nothing shows up in this log rather than as a
+  failed start; one that answers but is not a suitable Enroute still stops
+  startup.
 - Repository responses carry the `git_url` of the repository's instance.
 
 Moving a repository between instances is not implemented yet; until it is, an

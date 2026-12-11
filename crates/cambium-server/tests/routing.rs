@@ -8,7 +8,10 @@ mod metadata;
 
 use std::{
     collections::BTreeMap,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
 };
 
 use async_trait::async_trait;
@@ -17,7 +20,7 @@ use cambium_backend::*;
 use cambium_backend_enroute::CopyCredentials as _;
 use cambium_protocol::ObjectId;
 use cambium_server::{
-    backends::Backends,
+    backends::{Backends, Connector, Startup},
     git_policy::Policy,
     internal_copy::CopyTokens,
     secrets::{new_token, token_hash},
@@ -624,4 +627,269 @@ async fn new_repositories_go_to_the_configured_instance() {
             .details["field"],
         "backends.east.public_git_url"
     );
+}
+
+/// A connector that runs `check` on every attempt and counts the attempts.
+fn connector(
+    attempts: Arc<AtomicUsize>,
+    check: impl Fn() -> Result<Arc<dyn Backend>, BackendError> + Send + Sync + 'static,
+) -> Connector {
+    let check = Arc::new(check);
+    Arc::new(move || {
+        attempts.fetch_add(1, Ordering::SeqCst);
+        let check = check.clone();
+        Box::pin(async move { check() })
+    })
+}
+
+fn hook_request() -> GitRequest {
+    GitRequest {
+        path: "/x.git".into(),
+        headers: Vec::new(),
+        operation: GitOperation::Read,
+    }
+}
+
+/// An instance that cannot be reached does not stop startup. Until its checks
+/// pass it gets no call, its hooks are refused, and recovery that needs it
+/// waits while the others go on (ADR-0026).
+#[tokio::test]
+async fn unreachable_instances_wait_and_their_work_is_deferred() {
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
+    let principal = store
+        .deployment_bootstrap(
+            &Bootstrap {
+                tenant_slug: "acme".into(),
+                human_name: "Operator".into(),
+                token_hash: token_hash(&new_token().unwrap()).unwrap(),
+                expires_at_ms: NOW + 86_400_000,
+            },
+            NOW,
+        )
+        .await
+        .unwrap();
+
+    // An instance that answers and fails a check stops startup.
+    let failing = connector(Arc::new(AtomicUsize::new(0)), || {
+        Err(BackendError::InvalidRequest {
+            field: "durable_seal".into(),
+            reason: "unsupported".into(),
+        })
+    });
+    assert!(
+        Backends::connect(BTreeMap::from([("default".to_owned(), failing)]))
+            .await
+            .is_err()
+    );
+    // So does one that answers with any other failure.
+    let answering = connector(Arc::new(AtomicUsize::new(0)), || {
+        Err(BackendError::Internal)
+    });
+    assert!(
+        Backends::connect(BTreeMap::from([("default".to_owned(), answering)]))
+            .await
+            .is_err()
+    );
+
+    let default = Arc::new(Recorder::default());
+    let east = Arc::new(Recorder::default());
+    let east_up = Arc::new(AtomicBool::new(false));
+    let (east_attempts, west_attempts) =
+        (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    // West: 0 unreachable, 1 answers with a transient failure, 2 lacks a
+    // capability.
+    let west_phase = Arc::new(AtomicUsize::new(0));
+    let connectors = BTreeMap::from([
+        ("default".to_owned(), {
+            let default = default.clone();
+            connector(Arc::new(AtomicUsize::new(0)), move || {
+                Ok(default.clone() as Arc<dyn Backend>)
+            })
+        }),
+        ("east".to_owned(), {
+            let (east, up) = (east.clone(), east_up.clone());
+            connector(east_attempts.clone(), move || {
+                if up.load(Ordering::SeqCst) {
+                    Ok(east.clone() as Arc<dyn Backend>)
+                } else {
+                    Err(BackendError::Unavailable)
+                }
+            })
+        }),
+        // West is reached only later, and then lacks a capability.
+        ("west".to_owned(), {
+            let phase = west_phase.clone();
+            connector(west_attempts.clone(), move || {
+                match phase.load(Ordering::SeqCst) {
+                    0 => Err(BackendError::Unavailable),
+                    1 => Err(BackendError::Internal),
+                    _ => Err(BackendError::InvalidRequest {
+                        field: "durable_ref_creation".into(),
+                        reason: "unsupported".into(),
+                    }),
+                }
+            })
+        }),
+    ]);
+    let (backends, report) = Backends::connect(connectors).await.unwrap();
+    assert!(matches!(report["default"], Startup::Ready));
+    assert!(matches!(report["east"], Startup::Unreachable));
+    assert!(matches!(report["west"], Startup::Unreachable));
+    assert!(backends.get("east").is_none() && backends.contains("east"));
+    let mut app = App::with_backends(
+        store.clone(),
+        backends,
+        Arc::new(FixedClock),
+        &[7; 32],
+        ["default", "east", "west"]
+            .map(|name| (name.to_owned(), format!("http://{name}.test/")))
+            .into(),
+    );
+    app.new_repositories = "east".into();
+    let app = Arc::new(app);
+    app.check_instances_configured().await.unwrap();
+    assert_eq!(app.backends.unavailable(), ["east", "west"]);
+
+    // A repository is not reserved while its instance is unavailable.
+    let secret = new_token().unwrap();
+    let admin = store
+        .deployment_bootstrap(
+            &Bootstrap {
+                tenant_slug: "other".into(),
+                human_name: "Operator".into(),
+                token_hash: token_hash(&secret).unwrap(),
+                expires_at_ms: NOW + 86_400_000,
+            },
+            NOW,
+        )
+        .await
+        .unwrap();
+    let refused = call(
+        &app,
+        &secret,
+        "create_repository",
+        json!({"name": "early", "idempotency_key": "early"}),
+    )
+    .await;
+    assert_eq!(
+        refused.body["error"]["code"], "backend_unavailable",
+        "{:?}",
+        refused.body
+    );
+    assert!(
+        store
+            .deployment_pending_repositories()
+            .await
+            .unwrap()
+            .iter()
+            .all(|record| record.tenant_id != admin.tenant_id)
+    );
+
+    // Two interrupted creations: recovery finishes the one on default and
+    // leaves the one on east for a later pass, without failing.
+    let on_default = store
+        .reserve_repository_on(&principal, "on-default", "main", "default", NOW)
+        .await
+        .unwrap();
+    let on_east = store
+        .reserve_repository_on(&principal, "on-east", "main", "east", NOW)
+        .await
+        .unwrap();
+    app.recover_at_startup().await.unwrap();
+    let tenant = &principal.tenant_id;
+    assert_eq!(
+        default.calls(),
+        [format!("create {tenant}/{}/g1", on_default.id)]
+    );
+    assert!(east.calls().is_empty());
+    let state = |id| {
+        let store = store.clone();
+        let tenant = tenant.clone();
+        async move {
+            store
+                .get_repository_including_deleted(&tenant, &id)
+                .await
+                .unwrap()
+                .state
+        }
+    };
+    assert_eq!(state(on_default.id.clone()).await, "ready");
+    assert_eq!(state(on_east.id.clone()).await, "creating");
+    app.resume_repositories().await.unwrap();
+    // A running compaction on east waits too, while the pass goes on.
+    let busy = store
+        .reserve_repository_on(&principal, "busy", "main", "east", NOW)
+        .await
+        .unwrap();
+    store
+        .finish_repository_creation(tenant, &busy.id, NOW)
+        .await
+        .unwrap();
+    store
+        .start_compaction(tenant, &busy.id, None, None, NOW)
+        .await
+        .unwrap();
+    app.run_lifecycle_once().await.unwrap();
+    assert!(east.calls().is_empty());
+
+    // Every hook call signed by an unavailable instance's keys is refused.
+    let east_id: BackendRepositoryId = format!("{tenant}/{}/g1", on_east.id).try_into().unwrap();
+    let east_policy = Policy::for_instance(app.clone(), "east");
+    assert!(matches!(
+        east_policy.authorize(&hook_request()).await,
+        Err(GitDenial::Unavailable)
+    ));
+    assert!(matches!(
+        east_policy.visible_refs(b"{}", &east_id, &[]).await,
+        Err(GitDenial::Unavailable)
+    ));
+    assert!(matches!(
+        east_policy.pre_receive(b"{}", &east_id, &[]).await,
+        Err(GitDenial::Unavailable)
+    ));
+    assert!(matches!(
+        east_policy.post_receive(b"{}", &east_id, &[]).await,
+        Err(GitDenial::Unavailable)
+    ));
+    assert!(matches!(
+        Policy::for_instance(app.clone(), "default")
+            .authorize(&hook_request())
+            .await,
+        Err(GitDenial::Unauthorized)
+    ));
+
+    // The retry passes east's checks. West answers with a transient failure,
+    // so it is tried again; once it lacks a capability it stays unavailable
+    // and is not tried again.
+    east_up.store(true, Ordering::SeqCst);
+    west_phase.store(1, Ordering::SeqCst);
+    assert_eq!(app.backends.retry_unavailable().await, ["east"]);
+    let east_tries = east_attempts.load(Ordering::SeqCst);
+    let west_tries = west_attempts.load(Ordering::SeqCst);
+    assert!(app.backends.retry_unavailable().await.is_empty());
+    assert_eq!(west_attempts.load(Ordering::SeqCst), west_tries + 1);
+    west_phase.store(2, Ordering::SeqCst);
+    assert!(app.backends.retry_unavailable().await.is_empty());
+    let west_tries = west_attempts.load(Ordering::SeqCst);
+    assert!(app.backends.retry_unavailable().await.is_empty());
+    assert_eq!(west_attempts.load(Ordering::SeqCst), west_tries);
+    assert_eq!(east_attempts.load(Ordering::SeqCst), east_tries);
+    assert!(app.backends.get("west").is_none());
+    assert_eq!(app.backends.unavailable(), ["west"]);
+    assert!(matches!(
+        Policy::for_instance(app.clone(), "west")
+            .authorize(&hook_request())
+            .await,
+        Err(GitDenial::Unavailable)
+    ));
+    assert!(matches!(
+        east_policy.authorize(&hook_request()).await,
+        Err(GitDenial::Unauthorized)
+    ));
+
+    // The deferred creation now finishes on east.
+    app.resume_repositories().await.unwrap();
+    assert_eq!(east.calls(), [format!("create {tenant}/{}/g1", on_east.id)]);
+    assert_eq!(state(on_east.id.clone()).await, "ready");
 }

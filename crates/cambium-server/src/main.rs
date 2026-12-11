@@ -7,7 +7,7 @@ use cambium_backend_enroute::{
 };
 use cambium_protocol::{ApiError, ErrorCode, IdentityId, RequestId, Scope, TenantId, TokenId};
 use cambium_server::{
-    backends::Backends,
+    backends::{Backends, Connector, Startup},
     deployment::{self, Config, MetadataStore},
     git_policy::Policy,
     secrets::{new_token, token_hash},
@@ -18,6 +18,11 @@ use cambium_store::{Bootstrap, MintToken, StoreError, compaction::CompactionStor
 use clap::{Parser, Subcommand};
 use serde_json::{Value, json};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+/// How often the server retries the checks of an instance it has not reached.
+const RETRY_INSTANCES: std::time::Duration = std::time::Duration::from_secs(5);
+/// How often the log repeats which instances are still unavailable.
+const REMIND_UNAVAILABLE: std::time::Duration = std::time::Duration::from_secs(300);
 
 #[derive(Parser)]
 #[command(
@@ -241,25 +246,38 @@ async fn run_command(
                 store: store.clone(),
                 clock: clock.clone(),
             });
-            let mut backends = BTreeMap::new();
+            let mut connectors = BTreeMap::new();
             let mut public_git_urls = BTreeMap::new();
             for (name, instance) in &instances {
-                let backend = EnrouteBackend::connect(
-                    &instance.endpoint,
-                    &instance.git_url,
-                    Some(copies.clone()),
-                )
-                .await?;
-                backends.insert(name.clone(), Arc::new(backend) as Arc<dyn Backend>);
+                let (endpoint, git_url, copies) = (
+                    instance.endpoint.clone(),
+                    instance.git_url.clone(),
+                    copies.clone(),
+                );
+                let connector: Connector = Arc::new(move || {
+                    let (endpoint, git_url, copies) =
+                        (endpoint.clone(), git_url.clone(), copies.clone());
+                    Box::pin(async move {
+                        let backend =
+                            EnrouteBackend::connect(&endpoint, &git_url, Some(copies)).await?;
+                        Ok(Arc::new(backend) as Arc<dyn Backend>)
+                    })
+                });
+                connectors.insert(name.clone(), connector);
                 public_git_urls.insert(name.clone(), instance.public_git_url.clone());
             }
-            let mut app = App::with_backends(
-                store,
-                Backends::new(backends)?,
-                clock,
-                &key,
-                public_git_urls,
-            );
+            // An instance that cannot be reached does not stop the server; one
+            // that answers and fails a check does (ADR-0026).
+            let (backends, report) = Backends::connect(connectors).await?;
+            for (name, state) in &report {
+                if matches!(state, Startup::Unreachable) {
+                    eprintln!(
+                        "cambium: WARNING: backend instance {name} cannot be reached; its repositories answer backend_unavailable and its hooks are refused until it passes its checks, which are retried every {} seconds",
+                        RETRY_INSTANCES.as_secs()
+                    );
+                }
+            }
+            let mut app = App::with_backends(store, backends, clock, &key, public_git_urls);
             app.new_repositories = config.new_repositories().to_owned();
             app.lifecycle = config.branches.clone();
             app.compaction = config.compaction.clone();
@@ -276,6 +294,26 @@ async fn run_command(
             let hook_listener = tokio::net::TcpListener::bind(config.hooks_listen).await?;
             let public_listener = tokio::net::TcpListener::bind(config.api_listen).await?;
             app.recover_at_startup().await?;
+            let retry_app = app.clone();
+            let retries = tokio::spawn(async move {
+                let mut interval = tokio::time::interval(RETRY_INSTANCES);
+                let mut reminded = std::time::Instant::now();
+                loop {
+                    interval.tick().await;
+                    retry_app.backends.retry_unavailable().await;
+                    // An attempt may outlast the interval; wait a full
+                    // interval after it rather than retrying at once.
+                    interval.reset();
+                    let unavailable = retry_app.backends.unavailable();
+                    if !unavailable.is_empty() && reminded.elapsed() >= REMIND_UNAVAILABLE {
+                        eprintln!(
+                            "cambium: WARNING: backend instances still unavailable: {}",
+                            unavailable.join(", ")
+                        );
+                        reminded = std::time::Instant::now();
+                    }
+                }
+            });
             let worker_app = app.clone();
             let maintenance_interval_ms = config.maintenance_interval_ms;
             let maintenance = tokio::spawn(async move {
@@ -318,6 +356,7 @@ async fn run_command(
                 result = tokio::signal::ctrl_c() => result?,
             }
             maintenance.abort();
+            retries.abort();
         }
     }
     Ok(())
