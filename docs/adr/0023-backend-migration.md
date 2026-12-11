@@ -39,15 +39,22 @@ The decision has two parts. The **invariants** are decided by this ADR. The
 meet them; the ADR that implements migration confirms or amends it and must
 keep every invariant. The two-instance evidence records what was tested.
 
-Several invariants change rules of earlier ADRs while a move is pending: which
-expiries a compaction marks reclaimed
-([ADR-0009](0009-ephemeral-branch-reclamation.md),
-[ADR-0013](0013-sealed-generation-reclamation.md)), the kinds of internal
-grant and what the generation sweeper may delete (ADR-0009), and who uses
-`refs/cambium/` ([ADR-0008](0008-git-traffic-authorization.md), ADR-0009).
+Several invariants change rules of earlier ADRs while a move is pending:
+
+- which expiries a compaction marks reclaimed, what triggers a compaction
+  automatically and what is reported overdue
+  ([ADR-0009](0009-ephemeral-branch-reclamation.md),
+  [ADR-0013](0013-sealed-generation-reclamation.md));
+- the kinds of internal grant ([ADR-0008](0008-git-traffic-authorization.md),
+  ADR-0009) and what the generation sweeper may delete (ADR-0009);
+- who uses `refs/cambium/` (ADR-0008, ADR-0009);
+- the `branches.max_ttl` cap (ADR-0009), which a shifted deadline may exceed;
+- what `repository_busy` means: also a repository behind a migration gate
+  ([ADR-0012](0012-api-transport-and-errors.md)).
+
 No move can be pending until migration is implemented, so these invariants
-bind that work: the implementing ADR amends ADR-0008, ADR-0009 and ADR-0013
-accordingly.
+bind that work: the implementing ADR amends ADR-0008, ADR-0009, ADR-0012 and
+ADR-0013 accordingly.
 
 ### Invariants
 
@@ -86,8 +93,8 @@ accordingly.
    nothing marks reclaimed an expiry recorded after that time, including a
    compaction of the source: the expired branch's objects may already be in
    the destination. These held expiries do not count toward the automatic
-   compaction triggers or overdue reporting while the move is pending; an
-   operator can still start a compaction by hand.
+   compaction triggers or overdue reporting while the move is pending; before
+   the gate, an operator can still start a compaction by hand.
 5. **Gate length.** The bulk copy and its full verification happen before the
    gate. On the normal path the gate covers only the changes made since the
    last verified bulk snapshot, so its length depends on how much was written
@@ -193,7 +200,7 @@ accordingly.
 6. **Retire.** Restart the destination backend's nodes, run the comparison of
    invariant 13 from a fresh clone, and take a matched backup. One restart
    and one backup can cover several moves. Then wait `compaction.drain` for
-   readers still streaming from the source, delete it and the pins, and let
+   readers still streaming from the source, delete it, then the pins, and let
    compaction run again.
 
 ### Git transfer and independent verification
@@ -212,7 +219,9 @@ With `SRC_GIT` and `DST_GIT` set to these two Git endpoints, run in a new
 private working directory with no Git object alternates, shallow clones or
 shared object cache. The commands use Bash and network clones and ignore the
 user's Git configuration and environment, so the job adds credentials before the
-subcommand of each command, as in `git -c http.extraHeader=... clone`. After the
+subcommand of each command, as in `git -c http.extraHeader=... clone`, or
+through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0` and `GIT_CONFIG_VALUE_0` set
+after the cleanup line, which keeps them out of the process list. After the
 subcommand, or in a URL, they would be kept in the mirror's configuration. The
 refspec creates exactly the named refs in the empty destination. In a bulk pass
 of a migration, `refs/cambium/` is excluded on both sides. The retirement
@@ -303,9 +312,9 @@ disposable server configuration.
   destination until its next compaction. Reclamation is delayed by the length
   of the move. A compaction run during the bulk copy, for example to purge a
   secret pushed by mistake, does not purge the destination; the destination
-  needs its own compaction after retirement. If the move is aborted instead,
-  the held expiries stay unreclaimed in the source until its next
-  compaction, and so does the block on pushing their branch names.
+  needs its own compaction after retirement. Held expiries, and the block on
+  pushing their branch names, last until that compaction, or after an abort
+  until the source's next one.
 - Retirement needs a restart of the destination backend's nodes and a matched
   backup. With today's cold [backup procedure](../backup.md), both stop the
   deployment, so operators batch several moves into one retirement.
