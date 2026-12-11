@@ -268,6 +268,18 @@ two instances share a key ID, and gives each instance its own policy. That
 policy answers `not_found` for a generation recorded on another instance, and
 for a client context whose generation belongs to a different repository than
 the one the context authorizes.
+
+`Config::instances` (`cambium-server/src/deployment.rs`) resolves the configured
+instances: the top-level backend fields describe `default`, and `[backends.<name>]`
+adds others. Beside named instances the top-level fields must be all set or all
+left out, so a leftover field cannot create an instance at the built-in
+addresses. `Config::verifying_keys` refuses a key listed by two instances.
+New repositories are created on `new_repositories`, written explicitly by
+`reserve_repository_on`. At startup, before recovery or any listener,
+`App::check_instances_configured` refuses a configuration that lacks an instance
+holding a generation that is not deleted, the instance for new repositories, or
+an instance's public Git URL. Repository responses give the public Git URL of
+the active generation's instance.
 `cambium-server/tests/routing.rs` checks backend and hook routing with two
 recording backends, on SQLite or Postgres.
 

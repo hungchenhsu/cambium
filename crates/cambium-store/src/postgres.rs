@@ -705,11 +705,12 @@ impl Store for PostgresStore {
         Ok(())
     }
 
-    async fn reserve_repository(
+    async fn reserve_repository_on(
         &self,
         principal: &Principal,
         name: &str,
         default_branch: &str,
+        instance: &str,
         now_ms: i64,
     ) -> StoreResult<RepositoryRecord> {
         if name.is_empty()
@@ -741,8 +742,8 @@ impl Store for PostgresStore {
         let backend_id = format!("{}/{}/g1", principal.tenant_id, id);
         sqlx::query("INSERT INTO repositories (tenant_id, id, name, default_branch, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind) VALUES ($1, $2, $3, $4, 'creating', $5, $6, $7, $8, $9, $10)")
             .bind(principal.tenant_id.as_str()).bind(id.as_str()).bind(name).bind(default_branch).bind(now_ms).bind(principal.actor.identity_id.as_str()).bind(kind_name(principal.actor.kind)).bind(now_ms).bind(principal.actor.identity_id.as_str()).bind(kind_name(principal.actor.kind)).execute(&mut *tx).await.map_err(map_unique)?;
-        sqlx::query("INSERT INTO generations (tenant_id, repository_id, number, backend_id, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind) VALUES ($1, $2, 1, $3, 'pending', $4, $5, $6, $7, $8, $9)")
-            .bind(principal.tenant_id.as_str()).bind(id.as_str()).bind(backend_id).bind(now_ms).bind(principal.actor.identity_id.as_str()).bind(kind_name(principal.actor.kind)).bind(now_ms).bind(principal.actor.identity_id.as_str()).bind(kind_name(principal.actor.kind)).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO generations (tenant_id, repository_id, number, backend_id, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind, instance) VALUES ($1, $2, 1, $3, 'pending', $4, $5, $6, $7, $8, $9, $10)")
+            .bind(principal.tenant_id.as_str()).bind(id.as_str()).bind(backend_id).bind(now_ms).bind(principal.actor.identity_id.as_str()).bind(kind_name(principal.actor.kind)).bind(now_ms).bind(principal.actor.identity_id.as_str()).bind(kind_name(principal.actor.kind)).bind(instance).execute(&mut *tx).await?;
         let row = sqlx::query("SELECT * FROM repositories WHERE tenant_id = $1 AND id = $2")
             .bind(principal.tenant_id.as_str())
             .bind(id.as_str())
@@ -770,6 +771,14 @@ impl Store for PostgresStore {
         let result = repository(&row)?;
         tx.commit().await?;
         Ok(result)
+    }
+
+    async fn deployment_generation_instances(&self) -> StoreResult<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT instance FROM generations WHERE state != 'deleted' ORDER BY instance",
+        )
+        .fetch_all(&self.readers)
+        .await?)
     }
 
     async fn generation_instance(

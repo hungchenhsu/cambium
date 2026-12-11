@@ -994,9 +994,9 @@ async fn binary_uses_private_files_and_preserves_encrypted_replay_across_restart
         api_listen: public_socket.local_addr().unwrap(),
         hooks_listen: hook_socket.local_addr().unwrap(),
         hook_endpoint: endpoint,
-        backend_endpoint: backend.api.clone(),
-        backend_git_url: backend.git.clone(),
-        public_git_url: backend.git.clone(),
+        backend_endpoint: Some(backend.api.clone()),
+        backend_git_url: Some(backend.git.clone()),
+        public_git_url: Some(backend.git.clone()),
         metadata: initial.metadata.clone(),
         ..Config::default()
     };

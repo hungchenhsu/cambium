@@ -16,7 +16,17 @@ use cambium_protocol::{ApiError, ErrorCode, RepositoryId, TenantId};
 use crate::service::{App, internal, store_error};
 
 /// The instance that the single-backend configuration describes.
-pub const DEFAULT_INSTANCE: &str = "default";
+pub use cambium_store::DEFAULT_INSTANCE;
+
+/// 1 to 63 lowercase ASCII letters, digits and `-`, starting with a letter or
+/// digit: the rule the metadata store also enforces.
+pub fn valid_instance_name(name: &str) -> bool {
+    (1..=63).contains(&name.len())
+        && !name.starts_with('-')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
 
 /// Routes are immutable, so the cache only needs a bound on its size.
 const MAX_ROUTES: usize = 65_536;
@@ -51,6 +61,12 @@ impl Backends {
 
     pub fn get(&self, instance: &str) -> Option<&Arc<dyn Backend>> {
         self.instances.get(instance)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &Arc<dyn Backend>)> {
+        self.instances
+            .iter()
+            .map(|(name, backend)| (name.as_str(), backend))
     }
 
     /// Whether every configured instance reports a capability. This guard is
@@ -122,6 +138,53 @@ impl App {
             return Err(internal());
         }
         self.backend_for(source).await
+    }
+
+    /// Startup refuses a configuration that lacks an instance holding a
+    /// generation that is not deleted, or the instance for new repositories.
+    pub async fn check_instances_configured(&self) -> Result<(), ApiError> {
+        if let Some((name, _)) = self
+            .backends
+            .iter()
+            .find(|(name, _)| !self.has_public_url(name))
+        {
+            return Err(ApiError::invalid(
+                &format!("backends.{name}.public_git_url"),
+                "Every backend instance needs a public Git URL",
+            ));
+        }
+        if self.backends.get(&self.new_repositories).is_none() {
+            return Err(ApiError::invalid(
+                "new_repositories",
+                &format!(
+                    "New repositories go to {}, which is not a configured backend instance",
+                    self.new_repositories
+                ),
+            ));
+        }
+        let missing: Vec<String> = self
+            .store
+            .deployment_generation_instances()
+            .await
+            .map_err(store_error)?
+            .into_iter()
+            .filter(|name| self.backends.get(name).is_none())
+            .collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        let hint = if missing.iter().any(|name| name == DEFAULT_INSTANCE) {
+            "; the top-level backend fields configure the instance named default"
+        } else {
+            ""
+        };
+        Err(ApiError::invalid(
+            "backends",
+            &format!(
+                "Repositories have generations on the backend instances {}, which the configuration omits{hint}",
+                missing.join(", ")
+            ),
+        ))
     }
 
     /// The instance recorded for the generation `id` names.
