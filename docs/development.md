@@ -262,8 +262,14 @@ that the call's backend repository ID names (`cambium-server/src/backends.rs`).
 It caches each route, because a generation never changes instance. A call that
 names two generations, such as a compaction's `copy_refs`, is refused unless
 both are on one instance. A generation on an instance the process does not have
-answers `backend_unavailable`. `cambium-server/tests/routing.rs` checks routing
-with two recording backends, on SQLite or Postgres.
+answers `backend_unavailable`. A hook call is attributed to the instance whose
+key signed it: the hook adapter groups keys by instance, cannot be built when
+two instances share a key ID, and gives each instance its own policy. That
+policy answers `not_found` for a generation recorded on another instance, and
+for a client context whose generation belongs to a different repository than
+the one the context authorizes.
+`cambium-server/tests/routing.rs` checks backend and hook routing with two
+recording backends, on SQLite or Postgres.
 
 ### Postgres
 

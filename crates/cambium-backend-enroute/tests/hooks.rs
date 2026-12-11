@@ -6,7 +6,7 @@ use std::sync::{
 use async_trait::async_trait;
 use cambium_backend::{BackendRepositoryId, git_policy::*};
 use cambium_backend_enroute::{
-    hooks::{HookAdapter, HookError},
+    hooks::{HookAdapter, HookError, HookSigner},
     signature,
     wire::enroute::{common::v1alpha1 as common, hook::v1alpha1 as wire},
 };
@@ -352,4 +352,122 @@ async fn both_configured_signers_work_during_rotation() {
             );
         }
     }
+}
+
+/// ADR-0026: a call goes to the policy of the instance whose key signed it,
+/// and a key ID belongs to exactly one instance.
+#[tokio::test]
+async fn each_call_goes_to_the_signing_instance() {
+    let first = signature::SigningKey::from_seed(&[1; 32]);
+    let second = signature::SigningKey::from_seed(&[2; 32]);
+    let rotated = signature::SigningKey::from_seed(&[3; 32]);
+    let stranger = signature::SigningKey::from_seed(&[4; 32]);
+    let policy = || {
+        Arc::new(Policy {
+            calls: AtomicUsize::new(0),
+        })
+    };
+    let (one, two) = (policy(), policy());
+    let endpoint = "http://cambium:8080/internal/enroute";
+    let adapter = HookAdapter::with_signers(
+        vec![
+            HookSigner {
+                keys: vec![first.verifying_key()],
+                policy: one.clone(),
+            },
+            HookSigner {
+                keys: vec![second.verifying_key(), rotated.verifying_key()],
+                policy: two.clone(),
+            },
+        ],
+        endpoint,
+    )
+    .unwrap();
+    for (key, expected) in [
+        (&first, Some((1, 0))),
+        (&second, Some((1, 1))),
+        (&rotated, Some((1, 2))),
+        (&stranger, None),
+    ] {
+        let (body, headers) = signed(key, authorize("tenant/repository.git"));
+        let response = adapter
+            .handle(
+                "POST",
+                "cambium:8080",
+                "/internal/enroute",
+                &headers,
+                &body,
+                1_700_000_000,
+            )
+            .await;
+        match expected {
+            Some(calls) => {
+                assert!(response.is_ok());
+                assert_eq!(
+                    (
+                        one.calls.load(Ordering::SeqCst),
+                        two.calls.load(Ordering::SeqCst)
+                    ),
+                    calls
+                );
+            }
+            None => assert!(matches!(response, Err(HookError::Signature))),
+        }
+    }
+    // A signature by the first instance's key, relabelled with the second
+    // instance's key ID, verifies for neither.
+    let (body, mut headers) = signed(&first, authorize("tenant/repository.git"));
+    let input = headers["signature-input"].to_str().unwrap().replace(
+        first.verifying_key().keyid(),
+        second.verifying_key().keyid(),
+    );
+    assert_ne!(input, headers["signature-input"].to_str().unwrap());
+    headers.insert("signature-input", input.parse().unwrap());
+    let relabelled = adapter
+        .handle(
+            "POST",
+            "cambium:8080",
+            "/internal/enroute",
+            &headers,
+            &body,
+            1_700_000_000,
+        )
+        .await;
+    assert!(matches!(relabelled, Err(HookError::Signature)));
+    assert_eq!(
+        (
+            one.calls.load(Ordering::SeqCst),
+            two.calls.load(Ordering::SeqCst)
+        ),
+        (1, 2)
+    );
+
+    let shared = || {
+        vec![
+            HookSigner {
+                keys: vec![first.verifying_key()],
+                policy: one.clone(),
+            },
+            HookSigner {
+                keys: vec![second.verifying_key(), first.verifying_key()],
+                policy: two.clone(),
+            },
+        ]
+    };
+    assert!(matches!(
+        HookAdapter::with_signers(shared(), endpoint),
+        Err(HookError::SharedKey(keyid)) if keyid == first.verifying_key().keyid()
+    ));
+    // One signer may list a key twice, as a rotation list can.
+    let repeated = vec![HookSigner {
+        keys: vec![first.verifying_key(), first.verifying_key()],
+        policy: one.clone(),
+    }];
+    assert!(HookAdapter::with_signers(repeated, endpoint).is_ok());
+    let empty = vec![HookSigner {
+        keys: Vec::new(),
+        policy: one.clone(),
+    }];
+    assert!(HookAdapter::with_signers(empty, endpoint).is_err());
+    assert!(HookAdapter::with_signers(Vec::new(), endpoint).is_err());
 }

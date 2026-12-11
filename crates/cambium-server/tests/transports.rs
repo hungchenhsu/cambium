@@ -142,7 +142,7 @@ async fn http_mcp_and_stock_git_share_live_authorization() {
     );
     app.compaction.drain_ms = 0;
     let app = Arc::new(app);
-    let policy = Arc::new(Policy { app: app.clone() });
+    let policy = Arc::new(Policy::new(app.clone()));
     let adapter = Arc::new(
         HookAdapter::new(vec![signing.verifying_key()], &endpoint, policy.clone()).unwrap(),
     );

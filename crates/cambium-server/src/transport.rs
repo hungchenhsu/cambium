@@ -615,5 +615,7 @@ async fn hook(State(adapter): State<Arc<HookAdapter>>, request: Request) -> Resp
         Err(HookError::InvalidRequest) => StatusCode::BAD_REQUEST.into_response(),
         Err(HookError::TooLarge) => StatusCode::PAYLOAD_TOO_LARGE.into_response(),
         Err(HookError::Unavailable) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        // Only building an adapter returns this, so a request never sees it.
+        Err(HookError::SharedKey(_)) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
