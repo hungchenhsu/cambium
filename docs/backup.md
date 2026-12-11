@@ -9,7 +9,9 @@ cannot be restored.
 This procedure takes a **cold** backup of the local compose deployment
 ([quickstart](quickstart.md)). Both services stop while their volumes are
 archived, so the archives are consistent with each other. Online backup is not
-supported yet. The compose deployment uses SQLite; a deployment that keeps its
+supported yet. A deployment that keeps Enroute's objects in a bucket is not
+covered, and the script must not be run on one
+([object storage](object-storage.md#backup)). The compose deployment uses SQLite; a deployment that keeps its
 metadata in Postgres must back up that database with Postgres tools, stopped at
 the same point as the backend, together with the deployment directory's keys
 and `postgres-url` file.
