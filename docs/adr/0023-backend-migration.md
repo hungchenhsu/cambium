@@ -48,78 +48,100 @@ keep every invariant. The two-instance evidence records what was tested.
    format. The source incarnation is bound when the gate is set, to the
    generation active at that moment; a bulk snapshot is only a set of ref
    names and object IDs. Public routing, internal transfer grants and
-   recovery read the same mapping.
+   recovery read the same mapping. Migration IDs never parse as compaction
+   IDs; the migration's refs live under `refs/cambium/<migration id>/`,
+   which [ADR-0008](0008-git-traffic-authorization.md) keeps from clients and
+   which this ADR extends from compactions to migrations.
 2. **Grants.** An internal transfer grant names one backend instance and one
    incarnation, and a hook call is accepted under it only from that instance.
-   At most one migration job holds a valid grant for a repository, and the
+   Before the gate, the job reads the source through the active mapping. At
+   most one migration job holds a valid grant for a repository. The write
    grant is revoked durably no later than the transaction that releases the
-   gate. A grant is never a client credential, and no backend listener is
-   published.
+   gate. From then until retirement, the only grant that may exist is
+   read-only: it sees every ref, including the migration's, and `pre_receive`
+   refuses every command under it. A grant is never a client credential, and
+   no backend listener is published.
 3. **Gate.** The migration gate is a durable per-repository record. While it
    is held, no client write, API write, branch creation, compaction or
    Cambium writer other than this migration changes the repository. The
    transaction that sets it also checks that no ref-creation receipt is
-   pending and that no compaction or reconciliation is running, so these
+   pending and that no compaction exists that has not completed, through the
+   deletion of its old generation and the marking of its expiries, so these
    exclude each other durably, not only in one process. Compaction may run
-   during the bulk copy; from the gate until the source is retired, none
-   runs.
-4. **Gate length.** The bulk copy and its full verification happen before the
+   during the bulk copy. From the gate until the source is retired or the
+   move is aborted, none runs.
+4. **Expiry accounting.** The migration record stores the time its first bulk
+   fetch began, persisted before that fetch starts. While the move is pending,
+   nothing marks reclaimed an expiry recorded after that time, including a
+   compaction of the source: the expired branch's objects may already be in
+   the destination.
+5. **Gate length.** The bulk copy and its full verification happen before the
    gate. On the normal path the gate covers only the changes made since the
    last verified bulk snapshot, so its length depends on how much was written
    during the copy, not on the repository's size.
-5. **No lost lifetime.** While the gate is held, Cambium expires none of the
+6. **No lost lifetime.** While the gate is held, Cambium expires none of the
    repository's branches and reports none of them as expiring or expired
    because its deadline passed during the gate; extend and promote return the
    retryable `repository_busy`. The transaction that releases the gate moves
    the deadline of every branch that was live when the gate was set later by
    the time the gate was held. A branch counts as expired for the move only
    if its deadline passed before the gate was set or it was already
-   `expiring` or `expired` then.
-6. **Catch-up safety.** Every mutation of the destination during the gate is
+   `expiring` or `expired` then. A later extend never shortens a deadline
+   that the shift moved past `branches.max_ttl`.
+7. **Catch-up safety.** Every mutation of the destination during the gate is
    persisted as an intent before it is made, so a crash resumes it. A
    destination ref that holds an unexpected value stops the move with both
    copies kept.
-7. **Switch and seal.** The mapping switch is persisted in one transaction with
+8. **Switch and seal.** The mapping switch is persisted in one transaction with
    the migration checkpoint while the gate is held. Only the source that is no
    longer active is sealed ([ADR-0013](0013-sealed-generation-reclamation.md)),
    and a lost seal response is retried before going on. No quiet interval
    replaces the seal.
-8. **Nothing unverified is visible.** No client reads from or writes to the
+9. **Nothing unverified is visible.** No client reads from or writes to the
    destination until the gate is released, and the gate is released only
    after verification.
-9. **Verification before release.** The adapters' inventories of the
-   destination and of the sealed source's eligible refs are equal: every ref,
-   object ID and the default branch. Every object reachable from that
-   eligible inventory has been compared through Git, by ID, type, length and
-   bytes: before the gate against a bulk snapshot, or inside it for objects
-   that the bulk snapshot did not reach. Eligible means not expired in the
-   sense of invariant 5 and not superseded. Temporary refs under
-   `refs/cambium/` are not part of either inventory.
-10. **Supported shapes only.** A source must attest that it holds only direct
+10. **Verification before release.** The adapters' inventories of the
+    destination and of the sealed source's eligible refs are equal: every
+    ref, object ID and the default branch. Every object reachable from that
+    eligible inventory has been compared through Git, by ID, type, length and
+    bytes: before the gate against a bulk snapshot, or inside it for objects
+    that the bulk snapshot did not reach. Eligible means not expired in the
+    sense of invariant 6 and not superseded. Refs under `refs/cambium/` are
+    not part of either inventory.
+11. **Supported shapes only.** A source must attest that it holds only direct
     refs and the symbolic HEAD. An adapter that cannot attest this cannot be a
     migration source. Today's `GitRef` cannot express a symbolic ref, so the
     contract needs that addition before a migration is supported.
-11. **Abort and recovery.** Before the mapping switch, an abort deletes the
+12. **Abort and recovery.** Before the mapping switch, an abort deletes the
     destination incarnation and confirms it is gone before releasing the
     gate; the source stays active. After the switch the source is sealed and
     is not reopened for writes. If the destination then proves broken, the
     gate stays held and the move restarts into a new never-used incarnation
     copied from the sealed source. A return move after new destination writes
     is a new migration.
-12. **Retirement.** The sealed source is deleted only after all of these:
+13. **Retirement.** Before release, the final eligible inventory is pinned in
+    the destination under `refs/cambium/<migration id>/pin/`, one pin per
+    eligible ref holding its object ID. The sealed source is deleted only
+    after all of these:
     - the checkpoint records that verification passed;
-    - after the destination backend has restarted, a fresh clone of the
-      destination, sharing no objects with the migration's own mirrors,
-      matches the sealed source through Git for every object reachable from
-      the final eligible inventory. Refs under `refs/cambium/<migration id>/`
-      keep that inventory reachable in the destination until then;
+    - the destination backend has durably persisted every migration write,
+      shown by a restart of every node that serves it after the last one or
+      by an adapter capability that attests it;
+    - a fresh clone of the destination under the read-only grant, sharing no
+      objects with the migration's own mirrors, matches the sealed source
+      through Git for every object reachable from the pins on one side and
+      from the eligible refs on the other. The destination's live refs, which
+      clients may have changed since release, take no part;
     - a matched backup that includes the destination exists.
 
-    The backup taken before the move protects against losing state before the
-    switch; after it, the sealed source is the rollback copy. No sweeper
-    deletes either incarnation or the migration's refs while the move is
-    pending. Deleting the source reclaims only the expiries recorded before
-    the first bulk snapshot; later ones stay unreclaimed in the destination.
+    If that comparison fails, the source is kept and the operator alerted;
+    missing objects are copied from the sealed source by object ID under a
+    new intent-logged grant, and the full comparison runs again. The backup
+    taken before the move protects against losing state before the switch;
+    after it, the sealed source is the rollback copy. No sweeper deletes
+    either incarnation or the migration's refs while the move is pending.
+    Deleting the source reclaims only the expiries recorded before the first
+    bulk fetch began; later ones stay unreclaimed in the destination.
 
 ### Intended procedure
 
@@ -138,12 +160,13 @@ keep every invariant. The two-instance evidence records what was tested.
    repeat pushes with `--force --prune` and its verified snapshot replaces
    the previous one.
 3. **Gate and switch.** Set the gate, drain admitted API work and refuse new
-   client pushes at policy admission. Persist the destination mapping, the
-   source's draining state and the checkpoint in one transaction. Seal the
-   source and read its final refs through the adapter.
+   client pushes at policy admission. Reads continue from the source. Persist
+   the destination mapping, the source's draining state and the checkpoint in
+   one transaction; reads pause from here until release. Seal the source and
+   read its final refs through the adapter.
 4. **Catch up.** Bring the destination from the bulk snapshot to the eligible
    final inventory. Copy objects through a temporary ref under
-   `refs/cambium/<migration id>/`, then move or delete the live ref with
+   `refs/cambium/<migration id>/tmp/`, then move or delete the live ref with
    compare-and-swap from its bulk-snapshot value. Match each managed ref to
    its branch ID and deadline. For an expired or superseded owner, remove a
    staged tip only when it still holds the expected value, and make sure one
@@ -151,13 +174,14 @@ keep every invariant. The two-instance evidence records what was tested.
    its objects.
 5. **Verify and release.** Compare the adapters' inventories. Compare through
    Git every object reachable from the final inventory and not from the bulk
-   snapshot. Pin the final inventory under `refs/cambium/<migration id>/`,
-   then in one transaction revoke the grant, release the gate and move the
+   snapshot. Delete the temporary refs and pin the final inventory, then in
+   one transaction revoke the write grant, release the gate and move the
    deadlines.
-6. **Retire.** Restart the destination backend, run the full comparison of
-   invariant 12 from a fresh clone, and take a matched backup. Then wait for
-   readers still streaming from the source, delete it and the pinned refs,
-   and let compaction run again.
+6. **Retire.** Restart the destination backend's nodes, run the comparison of
+   invariant 13 from a fresh clone, and take a matched backup. One restart
+   and one backup can cover several moves. Then wait `compaction.drain` for
+   readers still streaming from the source, delete it and the pins, and let
+   compaction run again.
 
 ### Git transfer and independent verification
 
@@ -169,15 +193,17 @@ the adapter for an unborn HEAD, which an empty advertisement may omit. Keep the
 transfer identity authorized for the intended complete set. Hold the move if
 visibility policy hides a source ref. The advertisement check in the script
 below only reports symbolic refs that the protocol exposes, so it does not
-replace the adapter's attestation in invariant 10.
+replace the adapter's attestation in invariant 11.
 
 With `SRC_GIT` and `DST_GIT` set to these two Git endpoints, run in a new
 private working directory with no Git object alternates, shallow clones or
 shared object cache. The commands use Bash and network clones and ignore the
-user's Git configuration and environment, so credentials go in the endpoint
-URLs or in a `-c http.extraHeader=...` option the job adds to each command.
-The refspec creates exactly the named refs in the empty destination. In a migration, the source refs are the eligible inventory and
-`refs/cambium/` is excluded on both sides.
+user's Git configuration and environment, so the job adds credentials as a `-c
+http.extraHeader=...` option on each command. Credentials in a URL would be kept
+in the mirror's configuration. The refspec creates exactly the named refs in the
+empty destination. In a bulk pass of a migration, `refs/cambium/` is excluded on
+both sides. The retirement comparison starts from the pins instead, as in
+invariant 13.
 
 ```bash
 set -euo pipefail
@@ -208,19 +234,18 @@ cmp source.oids destination.oids
 cmp source.objects destination.objects
 ```
 
-Old but legitimate history can fail `fsck`, for example with a malformed
-time zone, so its findings and exit status only have to be identical on both
-sides. Each clone's `index-pack` already rehashes every object and checks
-connectivity. The sorted ID lists cover commits, tags, trees and blobs. The batch
-stream compares each object's ID, type, length and original bytes. Raw trees
-encode path bytes and file modes, and raw commits encode ordered parents.
-Compare the annotated tag's own ID as well as its peeled target. Check HEAD
-against the adapter's default branch separately. Unreachable objects, reflogs
-and host-local hooks are outside this live-ref transfer. For larger
-repositories budget space for the comparison streams or compare them
-incrementally.
-[Object enumeration](https://git-scm.com/docs/git-rev-list) ·
-[Raw batch output](https://git-scm.com/docs/git-cat-file)
+Old but legitimate history can fail `fsck`, for example with a malformed time
+zone, so its findings and exit status only have to be identical on both sides.
+Each clone's `index-pack` already rehashes every object and checks connectivity.
+The sorted ID lists cover commits, tags, trees and blobs. The batch stream
+compares each object's ID, type, length and original bytes. Raw trees encode
+path bytes and file modes, and raw commits encode ordered parents. Compare the
+annotated tag's own ID as well as its peeled target. Check HEAD against the
+adapter's default branch separately. Unreachable objects, reflogs and host-local
+hooks are outside this live-ref transfer. For larger repositories budget space
+for the comparison streams or compare them incrementally. [Object
+enumeration](https://git-scm.com/docs/git-rev-list) · [Raw batch
+output](https://git-scm.com/docs/git-cat-file)
 
 ### Two-instance evidence
 
@@ -249,19 +274,26 @@ disposable server configuration.
 
 ## Consequences
 
-- Writes and reads of a repository pause for the gate. On the normal path its
-  length grows with the changes written during the bulk copy, not with the
-  repository's size; a repository under heavy writes may need more than one
-  bulk pass first. Recovery from a destination broken after the seal holds
-  the gate for a whole new copy, which does grow with the repository.
+- Writes to a repository pause for the gate, and reads pause from the mapping
+  switch until release. On the normal path the gate's length grows with the
+  changes written during the bulk copy, not with the repository's size; a
+  repository under heavy writes may need more than one bulk pass first. Recovery
+  from a destination broken after the seal holds the gate for a whole new copy,
+  which does grow with the repository.
 - Every branch live when the gate was set gets its deadline moved later by the
   gate's duration, so a deadline can end up later than `branches.max_ttl`
   would allow by that amount. Compaction's fence
   ([ADR-0009](0009-ephemeral-branch-reclamation.md)) has a shorter window of
   the same kind and is unchanged by this ADR.
 - No compaction runs from the gate until the source is retired, and objects
-  of branches that expired during the bulk copy stay in the destination until
-  its next compaction. Reclamation is delayed by the length of the move.
+  of branches that expired after the first bulk fetch began stay in the
+  destination until its next compaction. Reclamation is delayed by the length
+  of the move. A compaction run during the bulk copy, for example to purge a
+  secret pushed by mistake, does not purge the destination; the destination
+  needs its own compaction after retirement.
+- Retirement needs a restart of the destination backend's nodes and a matched
+  backup. With today's cold [backup procedure](../backup.md), both stop the
+  deployment, so operators batch several moves into one retirement.
 - This trial verifies raw Git data movement between two instances of the same
   adapter. A second backend implementation, cross-instance routing and
   grants, the durable gate and checkpoint, deadline shifting, crash recovery
