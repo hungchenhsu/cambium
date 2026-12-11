@@ -2,6 +2,8 @@
 
 Cambium is built in phases ([ADR-0001](docs/adr/0001-scope-and-phases.md)). Each phase ships something usable on its own and has exit criteria. Items are checked off in the pull request that completes them.
 
+The phases are listed in the order of work: Phase 1b, then Phase 3, then Phase 2 ([ADR-0025](docs/adr/0025-order-of-work.md)). Phase numbers are kept because the ADRs refer to them.
+
 ## Phase 0: Foundations
 
 Decisions and scaffolding before any code.
@@ -50,7 +52,7 @@ met. The Code of Conduct contact and final product name below remain open.
 - [x] Protect `main`: require pull requests and the DCO check
 - [x] Require sign-off on commits made in the GitHub web interface
 - [x] Open a labelled issue for each open Phase 0 item, with the question, constraints, and acceptance criteria ([`phase-0` issues](https://github.com/hungchenhsu/cambium/issues?q=label%3Aphase-0))
-- [ ] Choose the final product name and run trademark, crates.io, and domain checks before public launch
+- [ ] Choose the final product name and run trademark, crates.io, and domain checks before the first published release (ADR-0025)
 
 **Exit criteria:** every open ADR above is accepted, the workspace builds in CI, the license policy check is enforced, and every open-source readiness item is done.
 
@@ -88,27 +90,18 @@ The smallest Cambium that shows the agent layer working over Enroute.
 - [x] CLI as a thin client over the API, with HTTPS, `--json` output and message catalogs for human output (`en` and `zh-TW`) ([CLI](docs/cli.md), [ADR-0019](docs/adr/0019-cli.md), [ADR-0021](docs/adr/0021-cli-tls.md), [loopback TLS test](crates/cambium-cli/tests/tls.rs))
 - [x] Cross-tenant isolation tests extended to every endpoint, run in CI ([transport test](crates/cambium-server/tests/transports.rs), [compose verification](scripts/verify_compose.py))
 - [x] Backend conformance test suite, run in CI ([suite](docs/development.md#backend-conformance-suite))
-- [ ] Tested procedure for moving repositories to another backend
 - [x] Crash-recovery and durability tests, and a documented backup and restore procedure ([backup and restore](docs/backup.md))
 - [ ] Self-host packaging: release binaries and container images
+
+Optional, not part of the exit criteria:
+
 - [ ] Published benchmarks against Enroute alone, walgit, and a stock git server (ephemeral branch creation, write latency, clone time)
 
-**Exit criteria:** a single-tenant deployment can be self-hosted and backed up by following the docs alone, tenant isolation and conformance tests pass in CI, and the benchmarks are published.
-
-## Phase 2: History and scale
-
-- [ ] Derived-data index: values computed from parent commits, eager or deferred
-- [ ] Log, path history, and blame APIs built on the index
-- [ ] Search API, including CJK text
-- [ ] Repository event streams and webhooks
-- [ ] Second storage backend (walgit is the first candidate)
-- [ ] Decide, in an ADR, whether a Cambium-owned Scion-style storage engine is needed
-
-**Exit criteria:** history queries need no clone, and two backends pass the conformance suite.
+**Exit criteria:** a single-tenant deployment can be installed from published release binaries or container images, and operated and backed up by following the docs alone, and tenant isolation and conformance tests pass in CI.
 
 ## Phase 3: Review and merge policy
 
-Policy for what lands, with humans and agents treated differently.
+Policy for what lands, with humans and agents treated differently. Built before Phase 2, and without depending on its derived-data index (ADR-0025).
 
 - [ ] Enforce the human/agent identity distinction
 - [ ] Approvals bound to a specific commit and dismissed when new commits arrive
@@ -119,3 +112,15 @@ Policy for what lands, with humans and agents treated differently.
 - [ ] Merge gate driven by policy, without a global lock
 
 **Exit criteria:** a repository can require human approval on chosen paths, accept agent-only merges on low-risk changes, and prove which commit each approval covered.
+
+## Phase 2: History and scale
+
+- [ ] Derived-data index: values computed from parent commits, eager or deferred
+- [ ] Log, path history, and blame APIs built on the index
+- [ ] Search API, including CJK text
+- [ ] Repository event streams and webhooks
+- [ ] Second storage backend (walgit is the first candidate)
+- [ ] Tested procedure for moving repositories to another backend ([ADR-0023](docs/adr/0023-backend-migration.md), Proposed)
+- [ ] Decide, in an ADR, whether a Cambium-owned Scion-style storage engine is needed
+
+**Exit criteria:** history queries need no clone, two backends pass the conformance suite, and a repository can be moved between them by the tested procedure.

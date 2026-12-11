@@ -1,6 +1,6 @@
 # ADR-0001: Scope, phases, and deployment models
 
-- **Status:** Accepted
+- **Status:** Accepted; the phase order and Phase 1b scope are amended by [ADR-0025](0025-order-of-work.md)
 - **Date:** 2026-10-18
 
 ## Context
