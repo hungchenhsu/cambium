@@ -6,7 +6,7 @@ use std::{
 };
 
 use crate::paths::PATH_CORPUS;
-use cambium_backend::{Backend, BackendRepositoryId, RefExpectation, RefUpdate};
+use cambium_backend::{Backend, BackendRepositoryId, RefExpectation, RefSnapshot, RefUpdate};
 use cambium_protocol::ObjectId;
 
 fn invoke(directory: &Path, args: &[&str], input: &[u8]) -> Output {
@@ -151,6 +151,11 @@ pub async fn run(
         snapshot
     };
     let refs_before = snapshot().await;
+    if backend.capabilities().direct_refs_only {
+        let advertised = text(git(directory, &["ls-remote", "--symref", endpoint], b""));
+        check_direct_refs(&advertised, &refs_before, &[hidden])
+            .expect("direct_refs_only attestation");
+    }
     // A dry-run mirror reports every advertised destination-only ref as a deletion.
     let mirror = git(
         directory,
@@ -203,6 +208,70 @@ pub async fn run(
         refs_before,
         "rejected pushes changed refs"
     );
+}
+
+/// ADR-0026: a backend that reports `direct_refs_only` advertises no symbolic
+/// ref other than `HEAD`, points `HEAD` at the adapter's default branch, and
+/// advertises exactly the adapter's refs except those policy hides.
+/// `advertised` is the output of `git ls-remote --symref`.
+fn check_direct_refs(
+    advertised: &str,
+    snapshot: &RefSnapshot,
+    hidden: &[&str],
+) -> Result<(), &'static str> {
+    let mut head_target = None;
+    let mut head_value = None;
+    let mut refs = Vec::new();
+    for line in advertised.lines().filter(|line| !line.is_empty()) {
+        let (value, name) = line.split_once('\t').ok_or("malformed advertisement")?;
+        if let Some(target) = value.strip_prefix("ref: ") {
+            if name != "HEAD" {
+                return Err("symbolic ref other than HEAD");
+            }
+            if head_target.replace(target).is_some() {
+                return Err("HEAD advertised twice");
+            }
+        } else if name == "HEAD" {
+            if head_value.replace(value).is_some() {
+                return Err("HEAD advertised twice");
+            }
+        } else if !name.ends_with("^{}") {
+            refs.push(format!("{value} {name}"));
+        }
+    }
+    // Enroute hides HEAD together with a hidden default branch.
+    let head = snapshot
+        .refs
+        .iter()
+        .find(|r| r.name == snapshot.head && !hidden.contains(&r.name.as_str()));
+    match head_target {
+        Some(target) if target != snapshot.head => {
+            return Err("HEAD target differs from the default branch");
+        }
+        Some(_) if hidden.contains(&snapshot.head.as_str()) => {
+            return Err("HEAD names a hidden default branch");
+        }
+        None if head.is_some() => return Err("HEAD is not advertised as a symbolic ref"),
+        _ => {}
+    }
+    match (head, head_value) {
+        (Some(head), Some(value)) if head.object_id.to_string() == value => {}
+        (None, None) => {}
+        (Some(_), None) => return Err("HEAD object is not advertised"),
+        _ => return Err("HEAD object differs from the default branch"),
+    }
+    let mut expected: Vec<_> = snapshot
+        .refs
+        .iter()
+        .filter(|r| !hidden.contains(&r.name.as_str()))
+        .map(|r| format!("{} {}", r.object_id, r.name))
+        .collect();
+    refs.sort();
+    expected.sort();
+    if refs != expected {
+        return Err("advertised refs differ from the adapter inventory");
+    }
+    Ok(())
 }
 
 async fn check_policy(
@@ -314,6 +383,125 @@ mod tests {
                     | (1, Fault::DeniedWrite, "refs/heads/denied")
                     | (3, Fault::OfflineWrite, "refs/heads/offline")
             )
+        }
+    }
+
+    fn inventory(head: &str, refs: &[(&str, char)]) -> RefSnapshot {
+        RefSnapshot {
+            head: head.into(),
+            refs: refs
+                .iter()
+                .map(|(name, digit)| cambium_backend::GitRef {
+                    name: (*name).into(),
+                    object_id: digit.to_string().repeat(40).parse().unwrap(),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn direct_refs_check_rejects_each_broken_observation() {
+        let a = "a".repeat(40);
+        let b = "b".repeat(40);
+        let snapshot = inventory(
+            "refs/heads/main",
+            &[
+                ("refs/heads/main", 'a'),
+                ("refs/heads/hidden", 'a'),
+                ("refs/tags/v1", 'b'),
+            ],
+        );
+        let good = format!(
+            "ref: refs/heads/main\tHEAD\n{a}\tHEAD\n{a}\trefs/heads/main\n{b}\trefs/tags/v1\n{a}\trefs/tags/v1^{{}}"
+        );
+        assert_eq!(
+            check_direct_refs(&good, &snapshot, &["refs/heads/hidden"]),
+            Ok(())
+        );
+        for (advertised, expected) in [
+            (
+                format!("{good}\nref: refs/heads/main\trefs/heads/alias"),
+                "symbolic ref other than HEAD",
+            ),
+            (
+                good.replace("ref: refs/heads/main\tHEAD", "ref: refs/tags/v1\tHEAD"),
+                "HEAD target differs from the default branch",
+            ),
+            (
+                good.replace("ref: refs/heads/main\tHEAD\n", ""),
+                "HEAD is not advertised as a symbolic ref",
+            ),
+            (
+                good.replace(&format!("\n{b}\trefs/tags/v1\n"), "\n"),
+                "advertised refs differ from the adapter inventory",
+            ),
+            (
+                format!("{good}\n{a}\trefs/heads/hidden"),
+                "advertised refs differ from the adapter inventory",
+            ),
+            (
+                good.replace(
+                    &format!("{b}\trefs/tags/v1\n"),
+                    &format!("{a}\trefs/tags/v1\n"),
+                ),
+                "advertised refs differ from the adapter inventory",
+            ),
+            ("no tab".to_owned(), "malformed advertisement"),
+        ] {
+            assert_eq!(
+                check_direct_refs(&advertised, &snapshot, &["refs/heads/hidden"]),
+                Err(expected),
+                "{advertised}"
+            );
+        }
+        assert_eq!(
+            check_direct_refs(
+                &good.replace(&format!("{a}\tHEAD"), &format!("{b}\tHEAD")),
+                &snapshot,
+                &["refs/heads/hidden"]
+            ),
+            Err("HEAD object differs from the default branch")
+        );
+        // An unborn HEAD may be omitted from an empty advertisement.
+        assert_eq!(
+            check_direct_refs("", &inventory("refs/heads/main", &[]), &[]),
+            Ok(())
+        );
+        // A hidden default branch hides HEAD too.
+        let hidden_head = format!("{b}\trefs/tags/v1");
+        let both = ["refs/heads/hidden", "refs/heads/main"];
+        assert_eq!(check_direct_refs(&hidden_head, &snapshot, &both), Ok(()));
+        for (advertised, expected) in [
+            (
+                format!("ref: refs/heads/main\tHEAD\n{hidden_head}"),
+                "HEAD names a hidden default branch",
+            ),
+            (
+                format!("{a}\tHEAD\n{hidden_head}"),
+                "HEAD object differs from the default branch",
+            ),
+        ] {
+            assert_eq!(
+                check_direct_refs(&advertised, &snapshot, &both),
+                Err(expected)
+            );
+        }
+        for (advertised, expected) in [
+            (
+                good.replace(&format!("{a}\tHEAD\n"), ""),
+                "HEAD object is not advertised",
+            ),
+            (
+                format!("ref: refs/tags/v1\tHEAD\n{good}"),
+                "HEAD advertised twice",
+            ),
+            (format!("{b}\tHEAD\n{good}"), "HEAD advertised twice"),
+        ] {
+            assert_eq!(
+                check_direct_refs(&advertised, &snapshot, &["refs/heads/hidden"]),
+                Err(expected),
+                "{advertised}"
+            );
         }
     }
 
