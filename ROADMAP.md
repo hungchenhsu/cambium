@@ -81,7 +81,7 @@ The smallest Cambium that shows the agent layer working over Enroute.
 
 ## Phase 1b: Production basics
 
-- [ ] Postgres metadata store ([ADR-0020](docs/adr/0020-postgres-store.md)). Remaining: select Postgres in server configuration and `cambium init`, and run the Enroute server integration suites against it.
+- [ ] Postgres metadata store ([ADR-0020](docs/adr/0020-postgres-store.md)). The server and `cambium init` can select it ([local setup](docs/local-development.md#postgres-metadata)). Remaining: run the Enroute server integration suites against it.
 - [ ] Object storage configuration guide for Enroute (S3-compatible)
 - [x] Full error code registry, published as part of the API contract ([registry](docs/api/errors.md), [OpenAPI description](docs/api/openapi.json))
 - [x] Provenance fields on changes (agent, model, session ID) ([ADR-0018](docs/adr/0018-commit-provenance.md))

@@ -5,11 +5,12 @@ use std::{
     io::{Read, Write},
     net::SocketAddr,
     path::Path,
+    sync::Arc,
 };
 
 use cambium_backend_enroute::signature::{SigningKey, VerifyingKey};
-use cambium_protocol::ApiError;
-use cambium_store::{SqliteStore, TokenSettings};
+use cambium_protocol::{ApiError, IdentityId, TenantId, TokenId};
+use cambium_store::{PostgresStore, SqliteStore, TokenSettings, compaction::CompactionStore};
 use serde::{Deserialize, Serialize};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -30,6 +31,37 @@ pub struct Config {
     pub maintenance_interval_ms: u64,
     pub branches: crate::lifecycle::LifecycleSettings,
     pub compaction: crate::compaction::CompactionSettings,
+    pub metadata: MetadataSettings,
+}
+
+/// Which metadata store implementation the deployment uses (ADR-0010, ADR-0020).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum MetadataStore {
+    /// `metadata.sqlite` in the deployment directory.
+    #[default]
+    Sqlite,
+    /// A Postgres database whose URL is kept in a private file.
+    Postgres,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MetadataSettings {
+    pub store: MetadataStore,
+    /// A file inside the private deployment directory that holds the
+    /// `postgres://` URL. The URL usually contains a password, so it is not
+    /// part of `cambium.toml`.
+    pub postgres_url_file: String,
+}
+
+impl Default for MetadataSettings {
+    fn default() -> Self {
+        Self {
+            store: MetadataStore::Sqlite,
+            postgres_url_file: "postgres-url".into(),
+        }
+    }
 }
 
 impl Default for Config {
@@ -48,6 +80,7 @@ impl Default for Config {
             maintenance_interval_ms: 1000,
             branches: crate::lifecycle::LifecycleSettings::default(),
             compaction: crate::compaction::CompactionSettings::default(),
+            metadata: MetadataSettings::default(),
         }
     }
 }
@@ -109,6 +142,7 @@ impl Config {
             )
             .into());
         }
+        private_name(&config.metadata.postgres_url_file, "postgres_url_file")?;
         Ok(config)
     }
 
@@ -137,19 +171,7 @@ impl Config {
         self.hook_public_keys
             .iter()
             .map(|name| {
-                let path = Path::new(name);
-                if path.components().count() != 1
-                    || !matches!(
-                        path.components().next(),
-                        Some(std::path::Component::Normal(_))
-                    )
-                {
-                    return Err(ApiError::invalid(
-                        "hook_public_keys",
-                        "Use filenames inside the private deployment directory",
-                    )
-                    .into());
-                }
+                let path = private_name(name, "hook_public_keys")?;
                 let bytes = read_private(&directory.join(path), 8192)?;
                 Ok(VerifyingKey::from_pem(std::str::from_utf8(&bytes)?)?)
             })
@@ -157,7 +179,137 @@ impl Config {
     }
 }
 
-pub async fn initialize(directory: &Path, config: &Config) -> Result<()> {
+/// A plain file name, so configuration cannot point outside the private directory.
+fn private_name<'a>(name: &'a str, field: &str) -> Result<&'a Path> {
+    let path = Path::new(name);
+    if path.components().count() != 1
+        || !matches!(
+            path.components().next(),
+            Some(std::path::Component::Normal(_))
+        )
+    {
+        return Err(ApiError::invalid(
+            field,
+            "Use filenames inside the private deployment directory",
+        )
+        .into());
+    }
+    Ok(path)
+}
+
+fn postgres_url(directory: &Path, config: &Config) -> Result<String> {
+    let name = private_name(&config.metadata.postgres_url_file, "postgres_url_file")?;
+    let bytes = read_private(&directory.join(name), 4096)?;
+    let url = std::str::from_utf8(&bytes)
+        .ok()
+        .map(|text| text.strip_suffix('\n').unwrap_or(text))
+        .filter(|url| !url.is_empty() && !url.contains(['\r', '\n']))
+        .ok_or_else(|| {
+            ApiError::invalid(
+                "postgres_url_file",
+                "Expected one postgres:// URL on a single line",
+            )
+        })?;
+    Ok(url.to_owned())
+}
+
+/// The configured metadata store, with the host-only methods that are
+/// deliberately not part of the store traits that tenant requests reach.
+pub enum DeploymentStore {
+    Sqlite(Arc<SqliteStore>),
+    Postgres(Arc<PostgresStore>),
+}
+
+impl DeploymentStore {
+    pub fn shared(&self) -> Arc<dyn CompactionStore> {
+        match self {
+            Self::Sqlite(store) => store.clone(),
+            Self::Postgres(store) => store.clone(),
+        }
+    }
+
+    pub async fn revoke_token(
+        &self,
+        tenant: &TenantId,
+        token: &TokenId,
+        now_ms: i64,
+    ) -> Result<()> {
+        match self {
+            Self::Sqlite(store) => store.deployment_revoke_token(tenant, token, now_ms).await?,
+            Self::Postgres(store) => store.deployment_revoke_token(tenant, token, now_ms).await?,
+        }
+        Ok(())
+    }
+
+    pub async fn disable_identity(
+        &self,
+        tenant: &TenantId,
+        identity: &IdentityId,
+        now_ms: i64,
+    ) -> Result<()> {
+        match self {
+            Self::Sqlite(store) => {
+                store
+                    .deployment_disable_identity(tenant, identity, now_ms)
+                    .await?
+            }
+            Self::Postgres(store) => {
+                store
+                    .deployment_disable_identity(tenant, identity, now_ms)
+                    .await?
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn close(&self) {
+        match self {
+            Self::Sqlite(store) => store.close().await,
+            Self::Postgres(store) => store.close().await,
+        }
+    }
+}
+
+/// Opens the configured metadata store. Callers that serve requests take the
+/// process lock first; Postgres also refuses a second writer (ADR-0020).
+pub async fn open_store(directory: &Path, config: &Config) -> Result<DeploymentStore> {
+    let settings = config.token_settings()?;
+    Ok(match config.metadata.store {
+        MetadataStore::Sqlite => {
+            let path = directory.join("metadata.sqlite");
+            check_private_file(&path)?;
+            DeploymentStore::Sqlite(Arc::new(SqliteStore::open(path, settings).await?))
+        }
+        MetadataStore::Postgres => DeploymentStore::Postgres(Arc::new(
+            PostgresStore::open_existing(&postgres_url(directory, config)?, settings).await?,
+        )),
+    })
+}
+
+/// Creates a deployment directory and an empty metadata store.
+///
+/// `postgres_url` is required exactly when `config` selects Postgres. It is
+/// written to the private URL file, and the database must not already hold
+/// Cambium metadata.
+pub async fn initialize(
+    directory: &Path,
+    config: &Config,
+    postgres_url: Option<&str>,
+) -> Result<()> {
+    let postgres_url = match (config.metadata.store, postgres_url) {
+        (MetadataStore::Sqlite, None) => None,
+        (MetadataStore::Postgres, Some(url)) if !url.is_empty() && !url.contains(['\r', '\n']) => {
+            Some(url)
+        }
+        _ => {
+            return Err(ApiError::invalid(
+                "postgres_url",
+                "Give a single-line postgres:// URL exactly when the metadata store is Postgres",
+            )
+            .into());
+        }
+    };
+    let url_file = private_name(&config.metadata.postgres_url_file, "postgres_url_file")?;
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     {
@@ -165,6 +317,21 @@ pub async fn initialize(directory: &Path, config: &Config) -> Result<()> {
         builder.mode(0o700);
     }
     builder.create(directory)?;
+    // The directory is new and this call owns it, so a failed initialization
+    // removes it instead of leaving keys that no metadata store matches.
+    let result = populate(directory, config, url_file, postgres_url).await;
+    if result.is_err() {
+        let _ = fs::remove_dir_all(directory);
+    }
+    result
+}
+
+async fn populate(
+    directory: &Path,
+    config: &Config,
+    url_file: &Path,
+    postgres_url: Option<&str>,
+) -> Result<()> {
     check_private_directory(directory)?;
     let mut response_key = [0; 32];
     let mut signing_seed = [0; 32];
@@ -184,10 +351,17 @@ pub async fn initialize(directory: &Path, config: &Config) -> Result<()> {
         &directory.join("cambium.toml"),
         toml::to_string_pretty(config)?.as_bytes(),
     )?;
-    // Create the database with private permissions before SQLite opens sidecars.
-    write_new_private(&directory.join("metadata.sqlite"), b"")?;
-    let _store =
-        SqliteStore::open(directory.join("metadata.sqlite"), config.token_settings()?).await?;
+    if let Some(url) = postgres_url {
+        write_new_private(&directory.join(url_file), format!("{url}\n").as_bytes())?;
+        let store = PostgresStore::create(url, config.token_settings()?).await?;
+        store.close().await;
+    } else {
+        // Create the database with private permissions before SQLite opens sidecars.
+        write_new_private(&directory.join("metadata.sqlite"), b"")?;
+        let store =
+            SqliteStore::open(directory.join("metadata.sqlite"), config.token_settings()?).await?;
+        store.close().await;
+    }
     File::open(directory)?.sync_all()?;
     Ok(())
 }

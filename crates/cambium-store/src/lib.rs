@@ -34,6 +34,26 @@ impl StoreError {
             _ => ErrorCode::Internal,
         }
     }
+
+    /// A category for host operators that never includes connection URLs,
+    /// credentials or stored values.
+    pub fn diagnostic(&self) -> Option<String> {
+        let Self::Database(error) = self else {
+            return None;
+        };
+        Some(match error {
+            sqlx::Error::Io(error) => format!("connection failed: {:?}", error.kind()),
+            sqlx::Error::Tls(_) => "TLS failed".into(),
+            sqlx::Error::PoolTimedOut => "timed out waiting for a connection".into(),
+            sqlx::Error::Database(error) => match error.code() {
+                Some(code) => format!("database error with SQLSTATE {code}"),
+                None => "database error".into(),
+            },
+            sqlx::Error::Protocol(_) => "protocol error".into(),
+            sqlx::Error::Configuration(_) => "invalid connection configuration".into(),
+            _ => "other storage error".into(),
+        })
+    }
 }
 
 pub type StoreResult<T> = Result<T, StoreError>;
