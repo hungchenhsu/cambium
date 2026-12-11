@@ -20,6 +20,22 @@ mod deployment;
 mod lifecycle;
 mod operations;
 
+/// Closes the write pool and releases the writer lock held by `connection`.
+///
+/// The pool is marked closed first, so it opens no replacement that would take
+/// the lock again; the connection is detached, so it never returns to the pool,
+/// even if this future is dropped.
+async fn release_writer(writer: &PgPool, connection: sqlx::pool::PoolConnection<sqlx::Postgres>) {
+    let closed = writer.close();
+    let mut connection = connection.detach();
+    let _ = sqlx::query("SELECT pg_advisory_unlock($1)")
+        .bind(WRITER_LOCK)
+        .execute(&mut connection)
+        .await;
+    let _ = connection.close().await;
+    closed.await;
+}
+
 #[derive(Clone, Copy)]
 enum Schema {
     Create,
@@ -165,6 +181,14 @@ impl PostgresStore {
             .bind(WRITER_LOCK)
             .fetch_one(&mut probe)
             .await?;
+        // Postgres releases a session's locks only when its backend exits,
+        // after the client has gone; release explicitly so the pool can take it.
+        if free {
+            sqlx::query("SELECT pg_advisory_unlock($1)")
+                .bind(WRITER_LOCK)
+                .execute(&mut probe)
+                .await?;
+        }
         probe.close().await?;
         if !free {
             return Err(invalid(
@@ -212,8 +236,7 @@ impl PostgresStore {
             _ => None,
         };
         if let Some(reason) = refusal {
-            drop(connection);
-            writer.close().await;
+            release_writer(&writer, connection).await;
             return Err(invalid("database_url", reason));
         }
         sqlx::migrate!("./migrations/postgres")
@@ -239,9 +262,17 @@ impl PostgresStore {
         })
     }
 
+    /// Closes both pools. The writer lock is released before the write
+    /// connection closes, so a successor can open the database as soon as this
+    /// returns. If the write connection is lost, stays busy past the acquire
+    /// timeout, or this future is dropped mid-release, the lock is freed only
+    /// when Postgres ends that connection's backend.
     pub async fn close(&self) {
         self.readers.close().await;
-        self.writer.close().await;
+        match self.writer.acquire().await {
+            Ok(connection) => release_writer(&self.writer, connection).await,
+            Err(_) => self.writer.close().await,
+        }
     }
 
     async fn identity_at(

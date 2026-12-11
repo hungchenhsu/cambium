@@ -4,7 +4,7 @@ use cambium_server::{
     service::App,
     transport::tools,
 };
-use cambium_store::{Bootstrap, SqliteStore, Store, TokenSettings};
+use cambium_store::Bootstrap;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -36,15 +36,8 @@ impl Capture {
 #[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
 async fn success_bodies_match_the_pre_schema_wire_fixtures() {
     let server = common::Server::start().await;
-    let directory = tempfile::tempdir().unwrap();
-    let store = Arc::new(
-        SqliteStore::open(
-            directory.path().join("data.sqlite"),
-            TokenSettings::default(),
-        )
-        .await
-        .unwrap(),
-    );
+    let metadata = common::metadata::TestMetadata::new().await;
+    let store = metadata.open().await;
     let token = new_token().unwrap();
     let principal = store
         .deployment_bootstrap(
