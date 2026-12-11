@@ -928,6 +928,19 @@ async fn http_mcp_and_stock_git_share_live_authorization() {
     hook_task.abort();
 }
 
+/// Writes a file only its owner can read, as the deployment requires.
+fn write_private(path: &Path, bytes: &[u8]) {
+    use std::{io::Write as _, os::unix::fs::OpenOptionsExt as _};
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .unwrap()
+        .write_all(bytes)
+        .unwrap();
+}
+
 struct Process(std::process::Child);
 
 impl Drop for Process {
@@ -1016,23 +1029,14 @@ async fn binary_uses_private_files_and_preserves_encrypted_replay_across_restart
         .into(),
         ..Config::default()
     };
-    {
-        use std::{io::Write as _, os::unix::fs::OpenOptionsExt as _};
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(path.join("spare-hook.pem"))
+    write_private(
+        &path.join("spare-hook.pem"),
+        SigningKey::from_seed(&[9; 32])
+            .verifying_key()
+            .to_pem()
             .unwrap()
-            .write_all(
-                SigningKey::from_seed(&[9; 32])
-                    .verifying_key()
-                    .to_pem()
-                    .unwrap()
-                    .as_bytes(),
-            )
-            .unwrap();
-    }
+            .as_bytes(),
+    );
     std::fs::write(path.join("cambium.toml"), toml::to_string(&config).unwrap()).unwrap();
     let api = Api {
         client: Client::builder().no_proxy().build().unwrap(),
@@ -1201,3 +1205,162 @@ async fn check_provenance_log(
 
 #[path = "transports/git_edge.rs"]
 mod git_edge;
+
+/// ADR-0026 with two real Enroute instances behind one `cambium serve`: a
+/// repository lives on the instance chosen when it was created, its Git URL
+/// is that instance's, and a hook signed by the other instance's key cannot
+/// reach it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
+async fn binary_serves_repositories_on_two_instances() {
+    use cambium_server::deployment::{self, Config, InstanceConfig};
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("private");
+    deployment::initialize(&path, &Config::default(), None)
+        .await
+        .unwrap();
+    let public_socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let hook_socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!(
+        "http://{}/api/enroute/hooks",
+        hook_socket.local_addr().unwrap()
+    );
+    // Each instance signs its hooks with its own key.
+    let default_signing = std::fs::read_to_string(path.join("hook-signing.pem")).unwrap();
+    let east_key = SigningKey::from_seed(&[11; 32]);
+    write_private(
+        &path.join("east-hook.pem"),
+        east_key.verifying_key().to_pem().unwrap().as_bytes(),
+    );
+    let default = common::Server::start_with_hooks(Some((&endpoint, &default_signing))).await;
+    let east =
+        common::Server::start_with_hooks(Some((&endpoint, &east_key.to_pem().unwrap()))).await;
+    let mut config = Config {
+        api_listen: public_socket.local_addr().unwrap(),
+        hooks_listen: hook_socket.local_addr().unwrap(),
+        hook_endpoint: endpoint,
+        backend_endpoint: Some(default.api.clone()),
+        backend_git_url: Some(default.git.clone()),
+        public_git_url: Some(default.git.clone()),
+        new_repositories: Some("east".into()),
+        backends: [(
+            "east".to_owned(),
+            InstanceConfig {
+                endpoint: east.api.clone(),
+                git_url: east.git.clone(),
+                public_git_url: east.git.clone(),
+                hook_public_keys: vec!["east-hook.pem".into()],
+            },
+        )]
+        .into(),
+        ..Config::default()
+    };
+    std::fs::write(path.join("cambium.toml"), toml::to_string(&config).unwrap()).unwrap();
+    let api = Api {
+        client: Client::builder().no_proxy().build().unwrap(),
+        base: format!("http://{}", config.api_listen),
+    };
+    let output = Command::new(env!("CARGO_BIN_EXE_cambium"))
+        .arg("--data-dir")
+        .arg(&path)
+        .args([
+            "admin",
+            "bootstrap",
+            "--tenant-slug",
+            "two",
+            "--human-name",
+            "Operator",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let user: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let token = user["token"].as_str().unwrap();
+    drop(public_socket);
+    drop(hook_socket);
+    let work = directory.path();
+
+    // New repositories go to east, and are reached at east's Git URL.
+    let process = start_binary(&path, &api, std::process::Stdio::inherit()).await;
+    let created = api
+        .success(
+            token,
+            "create_repository",
+            json!({"name": "eastern", "idempotency_key": "eastern"}),
+        )
+        .await;
+    let eastern = format!("{}two/eastern.git", east.git);
+    assert_eq!(created["git_url"], eastern);
+    api.success(token, "write_changeset", json!({"repository_id": created["repository_id"], "message": "east", "changes": [{"action": "put", "path": "data", "contents": "on east"}], "idempotency_key": "east-write"})).await;
+    assert!(git(work, Some(token), &["ls-remote", &eastern], true).contains("refs/heads/main"));
+    // Give default a backend repository with the same ID, so that only the
+    // hook stands between a client and it: the hook, signed by default's key,
+    // cannot reach a repository recorded on east.
+    let shadow = |instance: &common::Server, repository: &Value| {
+        let id: cambium_backend::BackendRepositoryId = format!(
+            "{}/{}/g1",
+            user["tenant_id"].as_str().unwrap(),
+            repository.as_str().unwrap()
+        )
+        .try_into()
+        .unwrap();
+        let backend = instance.backend.clone();
+        async move {
+            backend
+                .create_repository(&id, "refs/heads/main")
+                .await
+                .unwrap()
+        }
+    };
+    shadow(&default, &created["repository_id"]).await;
+    git(
+        work,
+        Some(token),
+        &["ls-remote", &format!("{}two/eastern.git", default.git)],
+        false,
+    );
+    drop(process);
+
+    // After a restart, new repositories go to default; east's stay on east.
+    std::fs::remove_file(path.join("cambium.toml")).unwrap();
+    config.new_repositories = None;
+    write_private(
+        &path.join("cambium.toml"),
+        toml::to_string(&config).unwrap().as_bytes(),
+    );
+    let _process = start_binary(&path, &api, std::process::Stdio::inherit()).await;
+    let created = api
+        .success(
+            token,
+            "create_repository",
+            json!({"name": "western", "idempotency_key": "western"}),
+        )
+        .await;
+    let western = format!("{}two/western.git", default.git);
+    assert_eq!(created["git_url"], western);
+    api.success(token, "write_changeset", json!({"repository_id": created["repository_id"], "message": "default", "changes": [{"action": "put", "path": "data", "contents": "on default"}], "idempotency_key": "default-write"})).await;
+    assert!(git(work, Some(token), &["ls-remote", &western], true).contains("refs/heads/main"));
+    shadow(&east, &created["repository_id"]).await;
+    git(
+        work,
+        Some(token),
+        &["ls-remote", &format!("{}two/western.git", east.git)],
+        false,
+    );
+    assert!(git(work, Some(token), &["ls-remote", &eastern], true).contains("refs/heads/main"));
+    let listed = api.success(token, "list_repositories", json!({})).await;
+    let urls: Vec<_> = listed["repositories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|repository| repository["git_url"].as_str().unwrap().to_owned())
+        .collect();
+    assert!(
+        urls.contains(&eastern) && urls.contains(&western),
+        "{urls:?}"
+    );
+}

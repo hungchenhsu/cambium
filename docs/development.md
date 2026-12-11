@@ -296,7 +296,10 @@ defer a repository whose instance is not ready, without reporting it, and go
 on with the others; any other failure no longer stops the repositories after
 it.
 `cambium-server/tests/routing.rs` checks backend and hook routing with two
-recording backends, on SQLite or Postgres.
+recording backends, on SQLite or Postgres, and the ignored
+`binary_serves_repositories_on_two_instances` in `tests/transports.rs` runs
+`cambium serve` over two real Enroute instances, each signing its hooks with
+its own key.
 
 ### Postgres
 
