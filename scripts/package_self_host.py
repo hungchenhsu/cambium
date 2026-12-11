@@ -11,7 +11,11 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import tomllib
+
+if sys.version_info < (3, 11, 4):
+    sys.exit("Packaging needs Python 3.11.4 or later")
+
+import tomllib  # noqa: E402  (after the version check)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,13 +53,17 @@ def normalized(member: tarfile.TarInfo) -> tarfile.TarInfo:
     member.uid = member.gid = 0
     member.uname = member.gname = ""
     member.mtime = 0
+    member.mode = 0o755 if member.mode & 0o111 else 0o644
     return member
 
 
-def require_regular_files(paths: list[Path]) -> None:
+def require_regular_files(paths: list[Path], root: Path | None = None) -> None:
     # A symlinked notice would compare equal to its target on both sides.
+    # Under `root`, a symlinked parent directory is refused as well.
     for path in paths:
-        if path.is_symlink() or not path.is_file():
+        linked = (path.resolve() != root.resolve() / path.relative_to(root)
+                  if root else path.is_symlink())
+        if linked or not path.is_file():
             raise ValueError(f"Packaging input is not a regular file: {path}")
 
 
@@ -110,7 +118,8 @@ def package(output: Path) -> Path:
             / "target" / host / "release" / binary
             for binary in BINARIES
         }
-        require_regular_files([*binaries.values(), *(ROOT / path for path in FILES)])
+        require_regular_files(list(binaries.values()))
+        require_regular_files([ROOT / path for path in FILES], ROOT)
         with archive.open("wb") as raw, \
                 gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed, \
                 tarfile.open(fileobj=compressed, mode="w") as bundle:
@@ -132,8 +141,6 @@ def package(output: Path) -> Path:
 
 
 def main() -> None:
-    if sys.version_info < (3, 11, 4):
-        sys.exit("Packaging needs Python 3.11.4 or later")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output_directory", type=Path)
     args = parser.parse_args()

@@ -77,13 +77,24 @@ class BundleTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not a regular file"):
                 packaging.require_regular_files([root / "missing"])
             packaging.require_regular_files([root / "LICENSE-APACHE"])
+            (root / "real").mkdir()
+            (root / "real/NOTICE").write_text("notice")
+            (root / "linked").symlink_to("real")
+            with self.assertRaisesRegex(ValueError, "not a regular file"):
+                packaging.require_regular_files([root / "linked/NOTICE"], root)
+            # Outside a checkout only the file itself must not be a link,
+            # so a symlinked build directory still works.
+            packaging.require_regular_files([root / "linked/NOTICE"])
 
     def test_members_carry_no_owner_or_time(self) -> None:
         member = tarfile.TarInfo("cambium/bin/cambium")
         member.uid, member.gid, member.uname, member.gname = 501, 20, "builder", "staff"
         member.mtime = 1_700_000_000
-        member.mode = 0o755
+        member.mode = 0o775
         member = packaging.normalized(member)
         self.assertEqual((member.uid, member.gid, member.uname, member.gname, member.mtime),
                          (0, 0, "", "", 0))
         self.assertEqual(member.mode, 0o755)
+        notice = tarfile.TarInfo("cambium/NOTICE")
+        notice.mode = 0o664
+        self.assertEqual(packaging.normalized(notice).mode, 0o644)

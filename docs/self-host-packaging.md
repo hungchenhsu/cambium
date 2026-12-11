@@ -42,7 +42,7 @@ runner and libraries. A self-host still needs the Git version in the
 that build. To run the guide from an extracted archive, use `bin/cambium`
 and `bin/enroute` wherever it references build output.
 
-Archive members carry no owner names, IDs or timestamps, but the binaries
+Archive members carry no owner names, IDs or timestamps and have fixed modes, but the binaries
 themselves are not yet built reproducibly. The clean-tree check covers tracked
 files only: environment variables such as `RUSTFLAGS`, a personal Cargo
 configuration or ignored files can still change the binaries, so treat a
@@ -53,8 +53,8 @@ build of it.
 
 The [Dockerfile](../Dockerfile) has separate `cambium` and `enroute` runtime
 targets. The [Compose workflow](../.github/workflows/compose.yml) already
-builds both targets for the same inputs and runs them together end to end, so
-this workflow does not build them again. To build on a machine with Docker:
+builds both targets when the crates, backend pin or container files change and
+runs them together end to end, so this workflow does not build them again. To build on a machine with Docker:
 
 ```sh
 docker build --target cambium .
