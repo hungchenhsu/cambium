@@ -276,7 +276,10 @@ CAMBIUM_TEST_POSTGRES_URL=postgres://cambium@127.0.0.1:5432/postgres \
 Each Postgres test reports the connected server version and disposable database
 name in its captured output. The CI job "Store suite on Postgres" sets
 `CAMBIUM_TEST_REQUIRE_POSTGRES=1`, which makes a silent fallback to SQLite fail.
-The server cannot use Postgres yet. The store suite covers authorization,
+The same job runs the server's deployment tests, which initialize Postgres
+deployments through `cambium init --metadata-store postgres` and run the host
+commands against them ([local setup](local-development.md#postgres-metadata)).
+The store suite covers authorization,
 idempotency, provenance, schema, and a branch lifecycle and compaction fence
 smoke test; the full lifecycle and compaction paths are exercised only by the
 server's integration tests, which still use SQLite.

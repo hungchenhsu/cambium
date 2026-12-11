@@ -1,23 +1,41 @@
-use std::{path::Path, process::Command};
+use std::{
+    path::{Path, PathBuf},
+    process::Command,
+};
 
-use cambium_protocol::ErrorCode;
+use cambium_protocol::{ErrorCode, Principal};
 use cambium_server::{
-    deployment::{self, Config},
+    deployment::{self, Config, MetadataStore},
     secrets::token_hash,
     service::{Clock, SystemClock},
 };
-use cambium_store::{SqliteStore, Store, TokenSettings};
+use cambium_store::{StoreError, TokenHash};
 use serde_json::Value;
+use sqlx::Connection as _;
 
-fn cli(path: &Path, arguments: &[&str], succeeds: bool) -> Value {
-    let output = Command::new(env!("CARGO_BIN_EXE_cambium"))
+#[path = "common/metadata.rs"]
+mod metadata;
+
+use metadata::TestPostgres;
+
+fn command(path: &Path, arguments: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_cambium"));
+    command
         .arg("--data-dir")
         .arg(path)
         .arg("--json")
         .args(arguments)
         .env("LANG", "zh_TW.UTF-8")
-        .output()
-        .unwrap();
+        .env_remove("CAMBIUM_POSTGRES_URL");
+    command
+}
+
+fn cli(path: &Path, arguments: &[&str], succeeds: bool) -> Value {
+    run(command(path, arguments), succeeds)
+}
+
+fn run(mut command: Command, succeeds: bool) -> Value {
+    let output = command.output().unwrap();
     assert_eq!(
         output.status.success(),
         succeeds,
@@ -32,11 +50,57 @@ fn cli(path: &Path, arguments: &[&str], succeeds: bool) -> Value {
     .unwrap()
 }
 
+/// `cambium init` for the metadata store the test environment selects.
+fn init(path: &Path, postgres: Option<&TestPostgres>, succeeds: bool) -> Value {
+    let mut command = command(path, &["init"]);
+    if let Some(database) = postgres {
+        command
+            .args(["--metadata-store", "postgres"])
+            .env("CAMBIUM_POSTGRES_URL", &database.url);
+    }
+    run(command, succeeds)
+}
+
+/// A deployment directory whose metadata store follows the test environment.
+struct TestDeployment {
+    _directory: tempfile::TempDir,
+    path: PathBuf,
+    postgres: Option<TestPostgres>,
+}
+
+impl TestDeployment {
+    async fn new() -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        Self {
+            path: directory.path().join("private"),
+            _directory: directory,
+            postgres: TestPostgres::from_env().await,
+        }
+    }
+
+    fn init(&self, succeeds: bool) -> Value {
+        init(&self.path, self.postgres.as_ref(), succeeds)
+    }
+
+    /// Opens the store only for this check: with Postgres, a host command
+    /// cannot take the writer lock while another process holds it.
+    async fn authenticate(&self, hash: TokenHash) -> Result<Principal, StoreError> {
+        let config = Config::load(&self.path).unwrap();
+        let store = deployment::open_store(&self.path, &config).await.unwrap();
+        let result = store
+            .shared()
+            .deployment_authenticate(hash, SystemClock.now_ms())
+            .await;
+        store.close().await;
+        result
+    }
+}
+
 #[tokio::test]
 async fn host_commands_preserve_keys_and_revoke_without_network_credentials() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("private");
-    assert_eq!(cli(&path, &["init"], true)["initialized"], true);
+    let deployment = TestDeployment::new().await;
+    let path = deployment.path.clone();
+    assert_eq!(deployment.init(true)["initialized"], true);
     let key = deployment::response_key(&path).unwrap();
     assert_eq!(
         Config::load(&path)
@@ -46,7 +110,7 @@ async fn host_commands_preserve_keys_and_revoke_without_network_credentials() {
             .len(),
         1
     );
-    cli(&path, &["init"], false);
+    deployment.init(false);
     assert_eq!(deployment::response_key(&path).unwrap(), key);
     let first = cli(
         &path,
@@ -77,14 +141,8 @@ async fn host_commands_preserve_keys_and_revoke_without_network_credentials() {
         ],
         true,
     );
-    let store = SqliteStore::open(path.join("metadata.sqlite"), TokenSettings::default())
-        .await
-        .unwrap();
     let hash = token_hash(first["token"].as_str().unwrap()).unwrap();
-    store
-        .deployment_authenticate(hash, SystemClock.now_ms())
-        .await
-        .unwrap();
+    deployment.authenticate(hash).await.unwrap();
     cli(
         &path,
         &[
@@ -98,18 +156,11 @@ async fn host_commands_preserve_keys_and_revoke_without_network_credentials() {
         true,
     );
     assert_eq!(
-        store
-            .deployment_authenticate(hash, SystemClock.now_ms())
-            .await
-            .unwrap_err()
-            .code(),
+        deployment.authenticate(hash).await.unwrap_err().code(),
         ErrorCode::Unauthenticated
     );
     let hash = token_hash(second["token"].as_str().unwrap()).unwrap();
-    store
-        .deployment_authenticate(hash, SystemClock.now_ms())
-        .await
-        .unwrap();
+    deployment.authenticate(hash).await.unwrap();
     cli(
         &path,
         &[
@@ -123,11 +174,7 @@ async fn host_commands_preserve_keys_and_revoke_without_network_credentials() {
         true,
     );
     assert_eq!(
-        store
-            .deployment_authenticate(hash, SystemClock.now_ms())
-            .await
-            .unwrap_err()
-            .code(),
+        deployment.authenticate(hash).await.unwrap_err().code(),
         ErrorCode::Unauthenticated
     );
     let first_lock = deployment::acquire_process_lock(&path).unwrap();
@@ -139,6 +186,161 @@ async fn host_commands_preserve_keys_and_revoke_without_network_credentials() {
     // Startup must not silently replace a lost key or reset active operations.
     cli(&path, &["serve"], false);
     assert!(!path.join("responses.key").exists());
+}
+
+#[tokio::test]
+async fn configurations_without_a_metadata_section_keep_sqlite() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("private");
+    deployment::initialize(&path, &Config::default(), None)
+        .await
+        .unwrap();
+    // A configuration written before the metadata section existed.
+    std::fs::write(
+        path.join("cambium.toml"),
+        "maintenance_interval_ms = 1000\n",
+    )
+    .unwrap();
+    let config = Config::load(&path).unwrap();
+    assert_eq!(config.metadata.store, MetadataStore::Sqlite);
+    deployment::open_store(&path, &config)
+        .await
+        .unwrap()
+        .close()
+        .await;
+    for invalid in [
+        "[metadata]\nstore = \"mysql\"\n",
+        "[metadata]\nstore = \"postgres\"\npostgres_url_file = \"../postgres-url\"\n",
+        "[metadata]\nstore = \"postgres\"\npostgres_url_file = \"/etc/postgres-url\"\n",
+        "[metadata]\nurl = \"postgres://example.invalid/cambium\"\n",
+    ] {
+        std::fs::write(path.join("cambium.toml"), invalid).unwrap();
+        assert!(Config::load(&path).is_err(), "{invalid}");
+    }
+    // Postgres needs a URL file; SQLite must not be given a URL.
+    std::fs::write(
+        path.join("cambium.toml"),
+        "[metadata]\nstore = \"postgres\"\n",
+    )
+    .unwrap();
+    let postgres = Config::load(&path).unwrap();
+    assert!(deployment::open_store(&path, &postgres).await.is_err());
+    for (config, url) in [
+        (&postgres, None),
+        (
+            &postgres,
+            Some("postgres://a@127.0.0.1/a\npostgres://b@127.0.0.1/b"),
+        ),
+        (&Config::default(), Some("postgres://a@127.0.0.1/a")),
+    ] {
+        let target = directory.path().join("refused");
+        assert!(deployment::initialize(&target, config, url).await.is_err());
+        assert!(!target.exists());
+    }
+}
+
+#[test]
+fn a_failed_postgres_init_reveals_no_credentials_and_leaves_no_directory() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("private");
+    let password = "never-printed-4f1d";
+    // Port 1 refuses connections, so this runs without a Postgres server.
+    let url = format!("postgres://cambium:{password}@127.0.0.1:1/cambium");
+    for json in [true, false] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_cambium"));
+        command.arg("--data-dir").arg(&path);
+        if json {
+            command.arg("--json");
+        }
+        let output = command
+            .args(["init", "--metadata-store", "postgres"])
+            .env("CAMBIUM_POSTGRES_URL", &url)
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        let printed = [output.stdout, output.stderr].concat();
+        let printed = String::from_utf8_lossy(&printed);
+        assert!(!printed.contains(password), "{printed}");
+        assert!(!path.exists());
+        if !json {
+            assert!(printed.contains("connection failed"), "{printed}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn postgres_deployments_keep_the_url_private_and_refuse_shared_metadata() {
+    let Some(database) = TestPostgres::from_env().await else {
+        eprintln!("skipped: CAMBIUM_TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("private");
+    // Without the environment variable, nothing is created.
+    let missing = cli(&path, &["init", "--metadata-store", "postgres"], false);
+    assert_eq!(missing["error"]["details"]["field"], "postgres_url");
+    assert!(!path.exists());
+    assert_eq!(init(&path, Some(&database), true)["initialized"], true);
+    assert!(!path.join("metadata.sqlite").exists());
+    deployment::check_private_file(&path.join("postgres-url")).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(path.join("postgres-url")).unwrap(),
+        format!("{}\n", database.url)
+    );
+    let config = Config::load(&path).unwrap();
+    assert_eq!(config.metadata.store, MetadataStore::Postgres);
+    let text = std::fs::read_to_string(path.join("cambium.toml")).unwrap();
+    assert!(!text.contains(&database.url));
+    // A new deployment never adopts metadata that another deployment's keys protect.
+    let other = directory.path().join("other");
+    let refused = init(&other, Some(&database), false);
+    assert_eq!(
+        refused["error"]["details"]["reason"],
+        "The database already holds Cambium metadata; use an empty database"
+    );
+    assert!(!other.exists());
+    let fresh = database.sibling().await;
+    assert_eq!(init(&other, Some(&fresh), true)["initialized"], true);
+    let bootstrap = [
+        "admin",
+        "bootstrap",
+        "--tenant-slug",
+        "demo",
+        "--human-name",
+        "Operator",
+    ];
+    // A URL that names an empty database never starts a second, empty set of metadata.
+    let empty = database.sibling().await;
+    std::fs::write(other.join("postgres-url"), format!("{}\n", empty.url)).unwrap();
+    let wrong = cli(&other, &bootstrap, false);
+    assert_eq!(
+        wrong["error"]["details"]["reason"],
+        "The database holds no Cambium metadata; check the URL or run cambium init"
+    );
+    let mut connection = sqlx::PgConnection::connect(&empty.url).await.unwrap();
+    let created: bool = sqlx::query_scalar("SELECT to_regclass('_sqlx_migrations') IS NOT NULL")
+        .fetch_one(&mut connection)
+        .await
+        .unwrap();
+    assert!(!created);
+    connection.close().await.unwrap();
+    // One writer per database (ADR-0020): host commands wait for the holder to stop.
+    let held = deployment::open_store(&path, &config).await.unwrap();
+    let busy = cli(&path, &bootstrap, false);
+    assert_eq!(
+        busy["error"]["details"]["reason"],
+        "Another Cambium server owns this database"
+    );
+    held.close().await;
+    let created = cli(&path, &bootstrap, true);
+    let hash = token_hash(created["token"].as_str().unwrap()).unwrap();
+    let store = deployment::open_store(&path, &config).await.unwrap();
+    let principal = store
+        .shared()
+        .deployment_authenticate(hash, SystemClock.now_ms())
+        .await
+        .unwrap();
+    assert_eq!(principal.tenant_id.as_str(), created["tenant_id"]);
     store.close().await;
 }
 
@@ -148,7 +350,7 @@ async fn deployment_rejects_public_permissions_and_symlinked_secrets() {
     use std::os::unix::fs::{PermissionsExt, symlink};
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("private");
-    deployment::initialize(&path, &Config::default())
+    deployment::initialize(&path, &Config::default(), None)
         .await
         .unwrap();
     let key_path = path.join("responses.key");
@@ -163,11 +365,11 @@ async fn deployment_rejects_public_permissions_and_symlinked_secrets() {
     assert!(Config::load(&path).is_err());
 }
 
-#[test]
-fn host_admin_json_bytes_are_independent_of_process_locale() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("private");
-    cli(&path, &["init"], true);
+#[tokio::test]
+async fn host_admin_json_bytes_are_independent_of_process_locale() {
+    let deployment = TestDeployment::new().await;
+    let path = deployment.path.clone();
+    deployment.init(true);
     let bootstrap = cli(
         &path,
         &[

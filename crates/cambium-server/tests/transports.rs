@@ -973,7 +973,7 @@ async fn binary_uses_private_files_and_preserves_encrypted_replay_across_restart
     use cambium_server::deployment::{self, Config};
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("private");
-    deployment::initialize(&path, &Config::default())
+    deployment::initialize(&path, &Config::default(), None)
         .await
         .unwrap();
     let public_socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

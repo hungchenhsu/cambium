@@ -25,6 +25,42 @@ Keep the response key with the deployment's secret backups, separate from databa
 exports. The service fails if the key is missing, malformed, symlinked, or publicly
 readable. It never replaces a missing key during startup.
 
+### Postgres metadata
+
+To keep metadata in Postgres instead ([ADR-0020](adr/0020-postgres-store.md)),
+create an empty database and pass its URL in an environment variable. A
+command-line argument would show the password to other local users:
+
+```sh
+CAMBIUM_POSTGRES_URL='postgres://cambium:PASSWORD@127.0.0.1:5432/cambium' \
+  target/debug/cambium init --metadata-store postgres
+```
+
+Initialization writes the URL to `.cambium/postgres-url` (mode 0600), sets
+`[metadata] store = "postgres"` in `cambium.toml`, and creates the schema. It
+refuses a database that already holds Cambium metadata, because new keys could
+not read what an earlier deployment encrypted. If initialization fails, it
+removes the directory it created; if it failed after creating the schema, also
+drop and recreate the database before retrying. Later commands refuse a
+database without Cambium metadata, so a wrong URL never starts an empty
+deployment. The store requires PostgreSQL 10 or later.
+
+One process at a time may write to the database. While `cambium serve` runs,
+the host `admin` commands are refused with "Another Cambium server owns this
+database"; stop the service to run them. The API's `revoke_token` and
+`disable_identity` operations remain available while it serves.
+
+Limits of this first Postgres deployment:
+
+- The connection does not use TLS. Connect over loopback, a Unix socket, or a
+  private network; a URL that requires TLS fails.
+- Connect to Postgres directly. A transaction or statement pooler, such as
+  PgBouncer in those modes, can hand the writer lock's session to a second
+  server.
+- Do not keep a second server retrying in standby. If the first server's write
+  connection drops, the second can take the lock and recover operations the
+  first one is still running.
+
 ## Start both processes
 
 In one terminal, run the pinned patched Enroute build. The configuration expands
@@ -46,8 +82,9 @@ target/debug/cambium serve
 
 The service loads `.cambium/cambium.toml`. It takes an exclusive process lock
 before recovering interrupted repository operations or idempotency reservations.
-Only one service process may open the same deployment. Host administration can
-run while it serves requests; token revocation is checked on every new request.
+Only one service process may open the same deployment. With SQLite, host
+administration can run while it serves requests; token revocation is checked
+on every new request. With Postgres, stop the service first (see above).
 
 | Listener | Local address | Intended caller |
 | --- | --- | --- |

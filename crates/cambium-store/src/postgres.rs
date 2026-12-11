@@ -20,6 +20,13 @@ mod deployment;
 mod lifecycle;
 mod operations;
 
+#[derive(Clone, Copy)]
+enum Schema {
+    Create,
+    Existing,
+    Any,
+}
+
 /// Session advisory lock key held by the deployment's single writer.
 const WRITER_LOCK: i64 = 0x6361_6d62_6975_6d00;
 
@@ -115,7 +122,30 @@ impl PostgresStore {
     /// The write connection holds a session advisory lock. A replacement
     /// connection must take it again; until it can, writes fail after the acquire
     /// timeout. So this process never writes while another one holds the lock.
+    ///
+    /// This creates the schema in an empty database, which suits disposable test
+    /// databases. A deployment uses [`Self::open_existing`] instead.
     pub async fn open(url: &str, settings: TokenSettings) -> StoreResult<Self> {
+        Self::connect(url, settings, Schema::Any).await
+    }
+
+    /// Opens a database that `create` already initialized, and applies newer
+    /// migrations. It refuses an empty database, which means the URL names a
+    /// different database than the one the deployment was initialized with.
+    pub async fn open_existing(url: &str, settings: TokenSettings) -> StoreResult<Self> {
+        Self::connect(url, settings, Schema::Existing).await
+    }
+
+    /// Creates the schema in a database that holds no Cambium metadata yet.
+    ///
+    /// A new deployment generates new keys, so it must never adopt metadata
+    /// that an earlier deployment's keys protect. The check runs on the write
+    /// connection while it holds the writer lock, before any migration.
+    pub async fn create(url: &str, settings: TokenSettings) -> StoreResult<Self> {
+        Self::connect(url, settings, Schema::Create).await
+    }
+
+    async fn connect(url: &str, settings: TokenSettings, schema: Schema) -> StoreResult<Self> {
         if settings.human_max_lifetime_ms <= 0
             || settings.agent_max_lifetime_ms <= 0
             || settings.max_delegation_depth == 0
@@ -166,7 +196,30 @@ impl PostgresStore {
             })
             .connect_with(options.clone())
             .await?;
-        sqlx::migrate!("./migrations/postgres").run(&writer).await?;
+        // Check and migrate on one connection, so both run under the same lock.
+        let mut connection = writer.acquire().await?;
+        let initialized: bool =
+            sqlx::query_scalar("SELECT to_regclass('_sqlx_migrations') IS NOT NULL")
+                .fetch_one(&mut *connection)
+                .await?;
+        let refusal = match (schema, initialized) {
+            (Schema::Create, true) => {
+                Some("The database already holds Cambium metadata; use an empty database")
+            }
+            (Schema::Existing, false) => {
+                Some("The database holds no Cambium metadata; check the URL or run cambium init")
+            }
+            _ => None,
+        };
+        if let Some(reason) = refusal {
+            drop(connection);
+            writer.close().await;
+            return Err(invalid("database_url", reason));
+        }
+        sqlx::migrate!("./migrations/postgres")
+            .run(&mut *connection)
+            .await?;
+        drop(connection);
         let readers = PgPoolOptions::new()
             .max_connections(4)
             .after_connect(|connection, _| {
