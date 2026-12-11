@@ -1,5 +1,6 @@
 //! Shared operation layer for HTTP, MCP, and git policy.
 
+pub mod backends;
 pub mod deployment;
 pub mod git_policy;
 pub mod objects;

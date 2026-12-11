@@ -57,7 +57,7 @@ impl App {
     ) -> Result<Value, ApiError> {
         match operation {
             Operation::CreateEphemeralBranch(input) => {
-                if !self.backend.capabilities().durable_ref_creation {
+                if !self.backends.all(|c| c.durable_ref_creation) {
                     return Err(internal());
                 }
                 let reservation = reservation.ok_or_else(internal)?;
@@ -80,9 +80,11 @@ impl App {
                 if repository.fenced {
                     return Err(ApiError::new(ErrorCode::RepositoryBusy));
                 }
+                let id = backend_id(&repository)?;
                 let object = self
-                    .backend
-                    .read_object(&backend_id(&repository)?, &creation.start_commit)
+                    .backend_for(&id)
+                    .await?
+                    .read_object(&id, &creation.start_commit)
                     .await
                     .map_err(backend_error)?;
                 if object.kind != ObjectKind::Commit {
@@ -221,18 +223,15 @@ impl App {
     }
 
     async fn resolve_creation(&self, record: &BranchRecord) -> Result<bool, ApiError> {
+        let id = record
+            .creation_backend_id
+            .clone()
+            .try_into()
+            .map_err(backend_error)?;
         let created = self
-            .backend
-            .create_ref_once(
-                &record
-                    .creation_backend_id
-                    .clone()
-                    .try_into()
-                    .map_err(backend_error)?,
-                record.id.as_str(),
-                &record.name,
-                &record.start_commit,
-            )
+            .backend_for(&id)
+            .await?
+            .create_ref_once(&id, record.id.as_str(), &record.name, &record.start_commit)
             .await
             .map_err(backend_error)?;
         self.store
@@ -378,10 +377,12 @@ impl App {
         repository: &RepositoryRecord,
         name: &str,
     ) -> Result<(), ApiError> {
+        let id = backend_id(repository)?;
         let results = self
-            .backend
+            .backend_for(&id)
+            .await?
             .update_refs(
-                &backend_id(repository)?,
+                &id,
                 &[RefUpdate {
                     name: name.into(),
                     expected: RefExpectation::Any,

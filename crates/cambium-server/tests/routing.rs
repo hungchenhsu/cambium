@@ -1,0 +1,314 @@
+//! ADR-0026: every backend call goes to the instance recorded for the
+//! generation it names, and a generation on an instance the process does not
+//! have answers `backend_unavailable`.
+
+#[path = "common/metadata.rs"]
+mod metadata;
+
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
+};
+
+use async_trait::async_trait;
+use cambium_backend::*;
+use cambium_protocol::ObjectId;
+use cambium_server::{
+    backends::Backends,
+    secrets::{new_token, token_hash},
+    service::{App, Clock, Reply},
+};
+use cambium_store::Bootstrap;
+use metadata::TestMetadata;
+use serde_json::{Value, json};
+use sqlx::Connection as _;
+
+const NOW: i64 = 1_800_000_000_000;
+
+struct FixedClock;
+impl Clock for FixedClock {
+    fn now_ms(&self) -> i64 {
+        NOW
+    }
+}
+
+/// Records repository creation and deletion; every other call is unexpected.
+#[derive(Default)]
+struct Recorder(Mutex<Vec<String>>);
+
+impl Recorder {
+    fn calls(&self) -> Vec<String> {
+        self.0.lock().unwrap().clone()
+    }
+    fn record(&self, call: &str, id: &BackendRepositoryId) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("{call} {}", id.as_str()));
+    }
+}
+
+#[async_trait]
+impl Backend for Recorder {
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            object_format: ObjectFormat::Sha1,
+            max_commit_request_bytes: 1 << 20,
+            non_utf8_paths: true,
+            merge_commits: true,
+            atomic_ref_updates: true,
+            reclaims_unreachable_objects: false,
+            durable_seal: true,
+            durable_ref_creation: true,
+            direct_refs_only: true,
+        }
+    }
+    async fn create_repository(
+        &self,
+        id: &BackendRepositoryId,
+        _: &str,
+    ) -> Result<(), BackendError> {
+        self.record("create", id);
+        Ok(())
+    }
+    async fn delete_repository(&self, id: &BackendRepositoryId) -> Result<(), BackendError> {
+        self.record("delete", id);
+        Ok(())
+    }
+    async fn seal_repository(&self, _: &BackendRepositoryId) -> Result<(), BackendError> {
+        Err(BackendError::Internal)
+    }
+    async fn create_ref_once(
+        &self,
+        _: &BackendRepositoryId,
+        _: &str,
+        _: &str,
+        _: &ObjectId,
+    ) -> Result<bool, BackendError> {
+        Err(BackendError::Internal)
+    }
+    async fn list_repositories(
+        &self,
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<RepositoryPage, BackendError> {
+        Err(BackendError::Internal)
+    }
+    async fn list_refs(
+        &self,
+        _: &BackendRepositoryId,
+        _: &[String],
+    ) -> Result<RefSnapshot, BackendError> {
+        Err(BackendError::Internal)
+    }
+    async fn update_refs(
+        &self,
+        _: &BackendRepositoryId,
+        _: &[RefUpdate],
+    ) -> Result<Vec<RefOutcome>, BackendError> {
+        Err(BackendError::Internal)
+    }
+    async fn read_object(
+        &self,
+        _: &BackendRepositoryId,
+        _: &ObjectId,
+    ) -> Result<RawObject, BackendError> {
+        Err(BackendError::Internal)
+    }
+    async fn is_ancestor(
+        &self,
+        _: &BackendRepositoryId,
+        _: &ObjectId,
+        _: &ObjectId,
+    ) -> Result<bool, BackendError> {
+        Err(BackendError::Internal)
+    }
+    async fn create_commit(
+        &self,
+        _: &BackendRepositoryId,
+        _: &CommitRequest,
+    ) -> Result<CommitResult, BackendError> {
+        Err(BackendError::Internal)
+    }
+    async fn copy_refs(
+        &self,
+        _: &BackendRepositoryId,
+        _: &BackendRepositoryId,
+        _: &[RefCopy],
+        _: bool,
+    ) -> Result<(), BackendError> {
+        Err(BackendError::Internal)
+    }
+}
+
+async fn call(app: &Arc<App>, token: &str, operation: &str, input: Value) -> Reply {
+    app.call(token.to_owned(), operation.to_owned(), input, None)
+        .await
+}
+
+fn success(reply: Reply) -> Value {
+    assert_eq!(reply.status, 200, "{:?}", reply.body);
+    reply.body
+}
+
+/// Records a generation on another instance, bypassing the trigger that
+/// forbids it in normal operation.
+async fn place(metadata: &TestMetadata, repository: &str, instance: &str) {
+    let update = format!(
+        "UPDATE generations SET instance = '{instance}' WHERE repository_id = '{repository}'"
+    );
+    match (metadata.sqlite_path(), metadata.postgres()) {
+        (Some(path), _) => {
+            let mut db = sqlx::SqliteConnection::connect_with(
+                &sqlx::sqlite::SqliteConnectOptions::new().filename(path),
+            )
+            .await
+            .unwrap();
+            sqlx::raw_sql(&format!(
+                "DROP TRIGGER IF EXISTS generation_instance_is_fixed; {update}"
+            ))
+            .execute(&mut db)
+            .await
+            .unwrap();
+        }
+        (None, Some(database)) => {
+            let mut db = sqlx::PgConnection::connect(&database.url).await.unwrap();
+            sqlx::raw_sql(&format!(
+                "ALTER TABLE generations DISABLE TRIGGER generation_instance_is_fixed; {update}"
+            ))
+            .execute(&mut db)
+            .await
+            .unwrap();
+        }
+        _ => unreachable!(),
+    }
+}
+
+#[tokio::test]
+async fn backend_calls_follow_the_generation_instance() {
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
+    let secret = new_token().unwrap();
+    store
+        .deployment_bootstrap(
+            &Bootstrap {
+                tenant_slug: "acme".into(),
+                human_name: "Operator".into(),
+                token_hash: token_hash(&secret).unwrap(),
+                expires_at_ms: NOW + 86_400_000,
+            },
+            NOW,
+        )
+        .await
+        .unwrap();
+    let default = Arc::new(Recorder::default());
+    let east = Arc::new(Recorder::default());
+    let app = || {
+        Arc::new(App::with_backends(
+            store.clone(),
+            Backends::new(BTreeMap::from([
+                ("default".to_owned(), default.clone() as Arc<dyn Backend>),
+                ("east".to_owned(), east.clone() as Arc<dyn Backend>),
+            ]))
+            .unwrap(),
+            Arc::new(FixedClock),
+            &[7; 32],
+            "http://127.0.0.1:1/".into(),
+        ))
+    };
+    let first = app();
+    let mut ids = BTreeMap::new();
+    for name in ["home", "moved", "lost"] {
+        let created = success(
+            call(
+                &first,
+                &secret,
+                "create_repository",
+                json!({"name": name, "idempotency_key": name}),
+            )
+            .await,
+        );
+        ids.insert(name, created["repository_id"].as_str().unwrap().to_owned());
+    }
+    let generation = |name: &str| {
+        let tenant = default.calls()[0]
+            .split_once(' ')
+            .unwrap()
+            .1
+            .split('/')
+            .next()
+            .unwrap()
+            .to_owned();
+        format!("{tenant}/{}/g1", ids[name])
+    };
+    assert_eq!(
+        default.calls(),
+        ["home", "moved", "lost"].map(|name| format!("create {}", generation(name)))
+    );
+    assert!(east.calls().is_empty());
+
+    place(&metadata, &ids["moved"], "east").await;
+    place(&metadata, &ids["lost"], "gone").await;
+    // The first process cached its routes when it created the repositories.
+    let id = |name: &str| -> BackendRepositoryId { generation(name).try_into().unwrap() };
+    let cached = first.backend_for(&id("moved")).await.unwrap();
+    assert!(Arc::ptr_eq(&cached, &(default.clone() as Arc<dyn Backend>)));
+    // A generation's instance never changes in operation, so a process caches
+    // routes; a fresh one reads the edited records.
+    let second = app();
+    let routed = second.backend_for(&id("moved")).await.unwrap();
+    assert!(Arc::ptr_eq(&routed, &(east.clone() as Arc<dyn Backend>)));
+    // A call that names generations on two instances is refused.
+    let refused = second
+        .same_instance(&id("home"), &id("moved"))
+        .await
+        .err()
+        .expect("generations on two instances");
+    assert_eq!(refused.code, cambium_protocol::ErrorCode::Internal);
+    assert!(
+        second
+            .same_instance(&id("moved"), &id("moved"))
+            .await
+            .is_ok()
+    );
+    for name in ["home", "moved"] {
+        success(
+            call(
+                &second,
+                &secret,
+                "delete_repository",
+                json!({"repository_id": ids[name], "idempotency_key": format!("delete-{name}")}),
+            )
+            .await,
+        );
+    }
+    assert_eq!(
+        default.calls().last().unwrap(),
+        &format!("delete {}", generation("home"))
+    );
+    assert_eq!(east.calls(), [format!("delete {}", generation("moved"))]);
+
+    let lost = call(
+        &second,
+        &secret,
+        "delete_repository",
+        json!({"repository_id": ids["lost"], "idempotency_key": "delete-lost"}),
+    )
+    .await;
+    assert_eq!(
+        lost.body["error"]["code"], "backend_unavailable",
+        "{lost:?}"
+    );
+    assert_eq!(default.calls().len(), 4);
+    assert_eq!(east.calls().len(), 1);
+    assert!(Backends::new(BTreeMap::new()).is_err());
+    // Backend IDs come from the store, so an ID with no generation record is
+    // corruption, not a missing repository.
+    let unknown: BackendRepositoryId = generation("home").replace("/g1", "/g9").try_into().unwrap();
+    let corrupt = second
+        .backend_for(&unknown)
+        .await
+        .err()
+        .expect("a generation without a record");
+    assert_eq!(corrupt.code, cambium_protocol::ErrorCode::Internal);
+}
