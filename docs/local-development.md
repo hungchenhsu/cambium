@@ -99,6 +99,41 @@ same host. Do not publish gRPC, internal, or hook ports. Remote deployments must
 isolate them on private networking and terminate TLS for public API and Git.
 Keep all four hooks enabled and `git.create_on_push = false`.
 
+### Backend instances
+
+The top-level `backend_endpoint`, `backend_git_url`, `public_git_url` and
+`hook_public_keys` describe one Enroute instance named `default`. More
+instances go under `[backends.<name>]`
+([ADR-0026](adr/0026-backend-migration-implementation.md)):
+
+```toml
+new_repositories = "east"   # where new repositories are created; default: "default"
+
+[backends.east]
+endpoint = "http://east-enroute:8082"
+git_url = "http://east-enroute:8083/"
+public_git_url = "https://east.git.example/"
+hook_public_keys = ["east-hook-public.pem"]
+```
+
+- A name has 1 to 63 lowercase ASCII letters, digits and `-`, and starts with a
+  letter or digit.
+- Each instance signs its hooks with its own key and sends them to the same
+  `hook_endpoint`. A key ID belongs to one instance, so startup fails if two
+  instances list the same key. A hook acts only on repositories on its own
+  instance.
+- Without the top-level fields, only the named instances exist, and
+  `new_repositories` must name one of them. With named instances, set all four
+  top-level fields or none. Defining `[backends.default]` as well as the
+  top-level fields fails to load.
+- Startup fails while an existing repository has a generation on an
+  instance that the configuration omits, and while any instance cannot be
+  reached.
+- Repository responses carry the `git_url` of the repository's instance.
+
+Moving a repository between instances is not implemented yet; until it is, an
+instance holds the repositories created on it.
+
 ## Create a tenant and call the API
 
 The host-only admin command creates the tenant, its first human identity, and

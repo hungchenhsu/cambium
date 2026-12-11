@@ -136,6 +136,9 @@ pub struct RepositoryRecord {
     pub created_by: Actor,
 }
 
+/// The instance that the single-backend configuration describes (ADR-0026).
+pub const DEFAULT_INSTANCE: &str = "default";
+
 impl RepositoryRecord {
     pub fn backend_id(&self) -> String {
         format!("{}/{}/g{}", self.tenant_id, self.id, self.active_generation)
@@ -186,13 +189,31 @@ pub trait Store: Send + Sync {
         identity: &IdentityId,
         now_ms: i64,
     ) -> StoreResult<()>;
+    /// Reserves a repository whose first generation is on the instance
+    /// `default`, as before ADR-0026.
     async fn reserve_repository(
         &self,
         principal: &Principal,
         name: &str,
         default_branch: &str,
         now_ms: i64,
+    ) -> StoreResult<RepositoryRecord> {
+        self.reserve_repository_on(principal, name, default_branch, DEFAULT_INSTANCE, now_ms)
+            .await
+    }
+    /// Reserves a repository whose first generation is on `instance`
+    /// (ADR-0026).
+    async fn reserve_repository_on(
+        &self,
+        principal: &Principal,
+        name: &str,
+        default_branch: &str,
+        instance: &str,
+        now_ms: i64,
     ) -> StoreResult<RepositoryRecord>;
+    /// The instances that hold a generation that is not deleted, across every
+    /// tenant (ADR-0026). Startup refuses a configuration that lacks one.
+    async fn deployment_generation_instances(&self) -> StoreResult<Vec<String>>;
     async fn get_repository(
         &self,
         tenant: &TenantId,

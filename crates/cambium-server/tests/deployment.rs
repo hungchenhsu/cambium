@@ -239,6 +239,93 @@ async fn configurations_without_a_metadata_section_keep_sqlite() {
     }
 }
 
+#[tokio::test]
+async fn named_backend_instances_load_only_when_complete() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("private");
+    deployment::initialize(&path, &Config::default(), None)
+        .await
+        .unwrap();
+    let east = "[backends.east]\nendpoint = \"http://east:8082\"\ngit_url = \"http://east:8083/\"\npublic_git_url = \"https://east.example/\"\nhook_public_keys = [\"hook-public.pem\"]\n";
+    let field = |text: &str| -> String {
+        std::fs::write(path.join("cambium.toml"), text).unwrap();
+        let Err(error) = Config::load(&path) else {
+            panic!("{text} loaded");
+        };
+        let error = error
+            .downcast_ref::<cambium_protocol::ApiError>()
+            .expect("an ApiError");
+        error.details["field"].as_str().unwrap().to_owned()
+    };
+    // Without the top-level fields there is no default instance, so new
+    // repositories must be sent to a named one.
+    assert_eq!(field(east), "new_repositories");
+    assert_eq!(
+        field(&format!("new_repositories = \"west\"\n{east}")),
+        "new_repositories"
+    );
+    std::fs::write(
+        path.join("cambium.toml"),
+        format!("new_repositories = \"east\"\n{east}"),
+    )
+    .unwrap();
+    let config = Config::load(&path).unwrap();
+    assert_eq!(config.new_repositories(), "east");
+    assert_eq!(
+        config
+            .verifying_keys(&path)
+            .unwrap()
+            .into_keys()
+            .collect::<Vec<_>>(),
+        ["east"]
+    );
+    // One instance may list the same key twice, as during a rotation.
+    std::fs::write(
+        path.join("cambium.toml"),
+        format!("new_repositories = \"east\"\n{east}").replace(
+            r#"["hook-public.pem"]"#,
+            r#"["hook-public.pem", "hook-public.pem"]"#,
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        Config::load(&path).unwrap().verifying_keys(&path).unwrap()["east"].len(),
+        2
+    );
+    // A key file that cannot be read names its instance.
+    std::fs::write(
+        path.join("cambium.toml"),
+        format!("new_repositories = \"east\"\n{east}").replace("hook-public.pem", "missing.pem"),
+    )
+    .unwrap();
+    let missing = Config::load(&path)
+        .unwrap()
+        .verifying_keys(&path)
+        .unwrap_err();
+    assert_eq!(
+        missing
+            .downcast_ref::<cambium_protocol::ApiError>()
+            .expect("an ApiError")
+            .details["field"],
+        "backends.east.hook_public_keys"
+    );
+    // A key belongs to one instance: here default and east share one.
+    let top = "backend_endpoint = \"http://127.0.0.1:8082\"\nbackend_git_url = \"http://127.0.0.1:8083/\"\npublic_git_url = \"http://127.0.0.1:8083/\"\nhook_public_keys = [\"hook-public.pem\"]\n";
+    std::fs::write(path.join("cambium.toml"), format!("{top}{east}")).unwrap();
+    let shared = Config::load(&path)
+        .unwrap()
+        .verifying_keys(&path)
+        .unwrap_err();
+    let shared = shared
+        .downcast_ref::<cambium_protocol::ApiError>()
+        .expect("an ApiError");
+    let reason = shared.details["reason"].as_str().unwrap();
+    assert!(
+        reason.contains("default") && reason.contains("east"),
+        "{reason}"
+    );
+}
+
 #[test]
 fn a_failed_postgres_init_reveals_no_credentials_and_leaves_no_directory() {
     let directory = tempfile::tempdir().unwrap();

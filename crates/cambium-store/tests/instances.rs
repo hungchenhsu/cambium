@@ -142,5 +142,38 @@ async fn generations_keep_their_instance_and_compaction_inherits_it() {
             .unwrap(),
         "second"
     );
+
+    // A repository can be reserved on a named instance, and the deployment
+    // lists the instances that hold a generation that is not deleted.
+    let elsewhere = store
+        .reserve_repository_on(&owner, "elsewhere", "main", "east-2", NOW + 2)
+        .await
+        .unwrap();
+    assert_eq!(
+        store
+            .generation_instance(&tenant, &elsewhere.id, 1)
+            .await
+            .unwrap(),
+        "east-2"
+    );
+    assert!(
+        store
+            .reserve_repository_on(&owner, "nowhere", "main", "Bad_Name", NOW + 3)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        store.deployment_generation_instances().await.unwrap(),
+        ["east-2", "second"]
+    );
+    let retire = format!(
+        "UPDATE generations SET state = 'deleted' WHERE tenant_id = '{tenant}' AND repository_id = '{}'",
+        elsewhere.id
+    );
+    database.execute(&retire, &retire).await;
+    assert_eq!(
+        store.deployment_generation_instances().await.unwrap(),
+        ["second"]
+    );
     store.close().await;
 }

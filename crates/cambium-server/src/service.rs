@@ -73,7 +73,10 @@ pub struct App {
     pub lifecycle: crate::lifecycle::LifecycleSettings,
     pub compaction: crate::compaction::CompactionSettings,
     cipher: ResponseCipher,
-    git_base_url: String,
+    /// The public Git base URL of each instance, without a trailing slash.
+    public_git_urls: std::collections::BTreeMap<String, String>,
+    /// The instance that new repositories are created on (ADR-0026).
+    pub new_repositories: String,
     locks: Mutex<RepositoryLocks>,
     lifecycle_locks: Mutex<RepositoryLocks>,
 }
@@ -118,17 +121,18 @@ impl App {
             crate::backends::Backends::single(backend),
             clock,
             response_key,
-            git_base_url,
+            [(crate::backends::DEFAULT_INSTANCE.to_owned(), git_base_url)].into(),
         )
     }
 
-    /// An app over named backend instances (ADR-0026).
+    /// An app over named backend instances, with each instance's public Git
+    /// base URL (ADR-0026).
     pub fn with_backends(
         store: Arc<dyn CompactionStore>,
         backends: crate::backends::Backends,
         clock: Arc<dyn Clock>,
         response_key: &[u8; 32],
-        git_base_url: String,
+        public_git_urls: std::collections::BTreeMap<String, String>,
     ) -> Self {
         Self {
             store,
@@ -137,10 +141,18 @@ impl App {
             lifecycle: crate::lifecycle::LifecycleSettings::default(),
             compaction: crate::compaction::CompactionSettings::default(),
             cipher: ResponseCipher::new(response_key),
-            git_base_url: git_base_url.trim_end_matches('/').to_owned(),
+            public_git_urls: public_git_urls
+                .into_iter()
+                .map(|(name, url)| (name, url.trim_end_matches('/').to_owned()))
+                .collect(),
+            new_repositories: crate::backends::DEFAULT_INSTANCE.to_owned(),
             locks: Mutex::new(HashMap::new()),
             lifecycle_locks: Mutex::new(HashMap::new()),
         }
+    }
+
+    pub(crate) fn has_public_url(&self, instance: &str) -> bool {
+        self.public_git_urls.contains_key(instance)
     }
 
     pub async fn authenticate(&self, token: &str) -> Result<Principal, ApiError> {
@@ -547,10 +559,11 @@ impl App {
                     None => {
                         let record = self
                             .store
-                            .reserve_repository(
+                            .reserve_repository_on(
                                 &principal,
                                 &input.name,
                                 &default_branch,
+                                &self.new_repositories,
                                 self.clock.now_ms(),
                             )
                             .await
@@ -815,6 +828,12 @@ impl App {
             .tenant_slug(&record.tenant_id)
             .await
             .map_err(store_error)?;
+        // Clients reach a repository at its active generation's instance.
+        let instance = self.instance_for(&backend_id(record)?).await?;
+        let git_base_url = self
+            .public_git_urls
+            .get(&instance)
+            .ok_or_else(|| ApiError::new(ErrorCode::BackendUnavailable))?;
         Ok(body::RepositoryBody {
             repository_id: record.id.clone(),
             name: record.name.clone(),
@@ -822,7 +841,7 @@ impl App {
             state: record.state.clone(),
             created_at: timestamp(record.created_at_ms)?,
             created_by: record.created_by.clone(),
-            git_url: format!("{}/{}/{}.git", self.git_base_url, slug, record.name),
+            git_url: format!("{git_base_url}/{slug}/{}.git", record.name),
         })
     }
 

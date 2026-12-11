@@ -208,8 +208,8 @@ async fn backend_calls_follow_the_generation_instance() {
         .unwrap();
     let default = Arc::new(Recorder::default());
     let east = Arc::new(Recorder::default());
-    let app = || {
-        Arc::new(App::with_backends(
+    let app_on = |new_repositories: &str| {
+        let mut app = App::with_backends(
             store.clone(),
             Backends::new(BTreeMap::from([
                 ("default".to_owned(), default.clone() as Arc<dyn Backend>),
@@ -218,9 +218,15 @@ async fn backend_calls_follow_the_generation_instance() {
             .unwrap(),
             Arc::new(FixedClock),
             &[7; 32],
-            "http://127.0.0.1:1/".into(),
-        ))
+            BTreeMap::from([
+                ("default".to_owned(), "http://default.test/".to_owned()),
+                ("east".to_owned(), "http://east.test/".to_owned()),
+            ]),
+        );
+        app.new_repositories = new_repositories.to_owned();
+        Arc::new(app)
     };
+    let app = || app_on("default");
     let first = app();
     let mut ids = BTreeMap::new();
     for name in ["home", "moved", "lost", "copied"] {
@@ -232,6 +238,10 @@ async fn backend_calls_follow_the_generation_instance() {
                 json!({"name": name, "idempotency_key": name}),
             )
             .await,
+        );
+        assert_eq!(
+            created["git_url"],
+            format!("http://default.test/acme/{name}.git")
         );
         ids.insert(name, created["repository_id"].as_str().unwrap().to_owned());
     }
@@ -262,6 +272,25 @@ async fn backend_calls_follow_the_generation_instance() {
     // A generation's instance never changes in operation, so a process caches
     // routes; a fresh one reads the edited records.
     let second = app();
+    // Startup refuses a configuration that lacks an instance holding a live
+    // generation, and names it.
+    let missing = second.check_instances_configured().await.unwrap_err();
+    assert_eq!(missing.details["field"], "backends");
+    assert!(
+        missing.details["reason"].as_str().unwrap().contains("gone"),
+        "{missing:?}"
+    );
+    // A repository's Git URL follows its active generation's instance.
+    let moved = success(
+        call(
+            &second,
+            &secret,
+            "get_repository",
+            json!({"repository_id": ids["moved"]}),
+        )
+        .await,
+    );
+    assert_eq!(moved["git_url"], "http://east.test/acme/moved.git");
     let routed = second.backend_for(&id("moved")).await.unwrap();
     assert!(Arc::ptr_eq(&routed, &(east.clone() as Arc<dyn Backend>)));
 
@@ -456,4 +485,143 @@ async fn backend_calls_follow_the_generation_instance() {
         .err()
         .expect("a generation without a record");
     assert_eq!(corrupt.code, cambium_protocol::ErrorCode::Internal);
+}
+
+/// New repositories are created on the configured instance, and recorded there.
+#[tokio::test]
+async fn new_repositories_go_to_the_configured_instance() {
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
+    let secret = new_token().unwrap();
+    let principal = store
+        .deployment_bootstrap(
+            &Bootstrap {
+                tenant_slug: "acme".into(),
+                human_name: "Operator".into(),
+                token_hash: token_hash(&secret).unwrap(),
+                expires_at_ms: NOW + 86_400_000,
+            },
+            NOW,
+        )
+        .await
+        .unwrap();
+    let default = Arc::new(Recorder::default());
+    let east = Arc::new(Recorder::default());
+    let mut app = App::with_backends(
+        store.clone(),
+        Backends::new(BTreeMap::from([
+            ("default".to_owned(), default.clone() as Arc<dyn Backend>),
+            ("east".to_owned(), east.clone() as Arc<dyn Backend>),
+        ]))
+        .unwrap(),
+        Arc::new(FixedClock),
+        &[7; 32],
+        BTreeMap::from([
+            ("default".to_owned(), "http://default.test".to_owned()),
+            ("east".to_owned(), "http://east.test/".to_owned()),
+        ]),
+    );
+    app.new_repositories = "east".into();
+    let app = Arc::new(app);
+    app.check_instances_configured().await.unwrap();
+    let created = success(
+        call(
+            &app,
+            &secret,
+            "create_repository",
+            json!({"name": "fresh", "idempotency_key": "fresh"}),
+        )
+        .await,
+    );
+    assert_eq!(created["git_url"], "http://east.test/acme/fresh.git");
+    let id = created["repository_id"].as_str().unwrap();
+    assert_eq!(
+        store
+            .generation_instance(&principal.tenant_id, &id.parse().unwrap(), 1)
+            .await
+            .unwrap(),
+        "east"
+    );
+    assert_eq!(
+        east.calls(),
+        [format!("create {}/{id}/g1", principal.tenant_id)]
+    );
+    assert!(default.calls().is_empty());
+    assert_eq!(
+        store.deployment_generation_instances().await.unwrap(),
+        ["east"]
+    );
+
+    // An instance for new repositories that is not configured is refused.
+    let mut misconfigured = App::with_backends(
+        store.clone(),
+        Backends::single(default.clone()),
+        Arc::new(FixedClock),
+        &[7; 32],
+        BTreeMap::from([("default".to_owned(), "http://default.test/".to_owned())]),
+    );
+    misconfigured.new_repositories = "west".into();
+    let refused = misconfigured
+        .check_instances_configured()
+        .await
+        .unwrap_err();
+    assert_eq!(refused.details["field"], "new_repositories");
+    assert!(
+        refused.details["reason"].as_str().unwrap().contains("west"),
+        "{refused:?}"
+    );
+    // So is a configuration that omits an instance holding repositories.
+    misconfigured.new_repositories = "default".into();
+    let refused = misconfigured
+        .check_instances_configured()
+        .await
+        .unwrap_err();
+    assert_eq!(refused.details["field"], "backends");
+    assert!(
+        refused.details["reason"].as_str().unwrap().contains("east"),
+        "{refused:?}"
+    );
+    // Omitting default names the top-level fields that configure it.
+    store
+        .reserve_repository_on(&principal, "older", "main", "default", NOW)
+        .await
+        .unwrap();
+    let mut east_only = App::with_backends(
+        store.clone(),
+        Backends::new(BTreeMap::from([(
+            "east".to_owned(),
+            east.clone() as Arc<dyn Backend>,
+        )]))
+        .unwrap(),
+        Arc::new(FixedClock),
+        &[7; 32],
+        BTreeMap::from([("east".to_owned(), "http://east.test/".to_owned())]),
+    );
+    east_only.new_repositories = "east".into();
+    let refused = east_only.check_instances_configured().await.unwrap_err();
+    let reason = refused.details["reason"].as_str().unwrap();
+    assert!(
+        reason.contains("default") && reason.contains("top-level"),
+        "{reason}"
+    );
+    // Every instance needs a public Git URL.
+    let without_url = App::with_backends(
+        store.clone(),
+        Backends::new(BTreeMap::from([
+            ("default".to_owned(), default.clone() as Arc<dyn Backend>),
+            ("east".to_owned(), east.clone() as Arc<dyn Backend>),
+        ]))
+        .unwrap(),
+        Arc::new(FixedClock),
+        &[7; 32],
+        BTreeMap::from([("default".to_owned(), "http://default.test/".to_owned())]),
+    );
+    assert_eq!(
+        without_url
+            .check_instances_configured()
+            .await
+            .unwrap_err()
+            .details["field"],
+        "backends.east.public_git_url"
+    );
 }

@@ -1,6 +1,7 @@
 //! Private deployment files and process ownership, separate from tenant requests.
 
 use std::{
+    collections::BTreeMap,
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     net::SocketAddr,
@@ -10,7 +11,9 @@ use std::{
 
 use cambium_backend_enroute::signature::{SigningKey, VerifyingKey};
 use cambium_protocol::{ApiError, IdentityId, TenantId, TokenId};
-use cambium_store::{PostgresStore, SqliteStore, TokenSettings, compaction::CompactionStore};
+use cambium_store::{
+    DEFAULT_INSTANCE, PostgresStore, SqliteStore, TokenSettings, compaction::CompactionStore,
+};
 use serde::{Deserialize, Serialize};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -21,17 +24,42 @@ pub struct Config {
     pub api_listen: SocketAddr,
     pub hooks_listen: SocketAddr,
     pub hook_endpoint: String,
-    pub backend_endpoint: String,
-    pub backend_git_url: String,
-    pub public_git_url: String,
+    /// The four top-level backend fields describe the instance named
+    /// `default` (ADR-0026). A field left out takes its built-in value, unless
+    /// all four are left out and `[backends.<name>]` defines the instances.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend_endpoint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend_git_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_git_url: Option<String>,
     pub allowed_origins: Vec<String>,
-    pub hook_public_keys: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hook_public_keys: Option<Vec<String>>,
+    /// The instance that new repositories are created on. Defaults to
+    /// `default`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_repositories: Option<String>,
     pub human_max_lifetime_seconds: u64,
     pub agent_max_lifetime_seconds: u64,
     pub maintenance_interval_ms: u64,
+    /// Named backend instances besides `default` (ADR-0026).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub backends: BTreeMap<String, InstanceConfig>,
     pub branches: crate::lifecycle::LifecycleSettings,
     pub compaction: crate::compaction::CompactionSettings,
     pub metadata: MetadataSettings,
+}
+
+/// One backend instance: its gRPC endpoint, the Git URL Cambium uses, the Git
+/// URL clients use, and the keys that verify its hook calls.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InstanceConfig {
+    pub endpoint: String,
+    pub git_url: String,
+    pub public_git_url: String,
+    pub hook_public_keys: Vec<String>,
 }
 
 /// Which metadata store implementation the deployment uses (ADR-0010, ADR-0020).
@@ -70,11 +98,13 @@ impl Default for Config {
             api_listen: "127.0.0.1:8080".parse().unwrap(),
             hooks_listen: "127.0.0.1:8081".parse().unwrap(),
             hook_endpoint: "http://127.0.0.1:8081/api/enroute/hooks".into(),
-            backend_endpoint: "http://127.0.0.1:8082".into(),
-            backend_git_url: "http://127.0.0.1:8083/".into(),
-            public_git_url: "http://127.0.0.1:8083/".into(),
+            backend_endpoint: Some("http://127.0.0.1:8082".into()),
+            backend_git_url: Some("http://127.0.0.1:8083/".into()),
+            public_git_url: Some("http://127.0.0.1:8083/".into()),
             allowed_origins: Vec::new(),
-            hook_public_keys: vec!["hook-public.pem".into()],
+            hook_public_keys: Some(vec!["hook-public.pem".into()]),
+            new_repositories: None,
+            backends: BTreeMap::new(),
             human_max_lifetime_seconds: 30 * 24 * 3600,
             agent_max_lifetime_seconds: 24 * 3600,
             maintenance_interval_ms: 1000,
@@ -97,27 +127,11 @@ impl Config {
         if endpoint.path() != "/api/enroute/hooks" {
             return Err(ApiError::invalid("hook_endpoint", "Expected /api/enroute/hooks").into());
         }
-        for value in [&config.backend_git_url, &config.public_git_url] {
-            let url = url::Url::parse(value)?;
-            if !matches!(url.scheme(), "http" | "https")
-                || url.host_str().is_none()
-                || !url.username().is_empty()
-                || url.password().is_some()
-                || url.query().is_some()
-                || url.fragment().is_some()
-                || !url.path().ends_with('/')
-            {
-                return Err(ApiError::invalid(
-                    "git_url",
-                    "Expected an HTTP base URL ending in / without credentials",
-                )
-                .into());
-            }
-        }
-        if !(1..=2).contains(&config.hook_public_keys.len()) {
+        let instances = config.instances()?;
+        if !instances.contains_key(config.new_repositories()) {
             return Err(ApiError::invalid(
-                "hook_public_keys",
-                "Configure one or two verification keys",
+                "new_repositories",
+                "Name a configured backend instance",
             )
             .into());
         }
@@ -167,15 +181,157 @@ impl Config {
         })
     }
 
-    pub fn verifying_keys(&self, directory: &Path) -> Result<Vec<VerifyingKey>> {
-        self.hook_public_keys
-            .iter()
-            .map(|name| {
-                let path = private_name(name, "hook_public_keys")?;
-                let bytes = read_private(&directory.join(path), 8192)?;
-                Ok(VerifyingKey::from_pem(std::str::from_utf8(&bytes)?)?)
+    /// The backend instances, by name (ADR-0026). The top-level backend fields
+    /// describe `default`, which may not also appear under `[backends]`.
+    pub fn instances(&self) -> Result<BTreeMap<String, InstanceConfig>> {
+        let legacy = self.backend_endpoint.is_some()
+            || self.backend_git_url.is_some()
+            || self.public_git_url.is_some()
+            || self.hook_public_keys.is_some();
+        let mut instances = self.backends.clone();
+        if legacy && !instances.is_empty() {
+            // Beside named instances, a stray top-level field must not create
+            // an instance at the built-in addresses.
+            let complete = self.backend_endpoint.is_some()
+                && self.backend_git_url.is_some()
+                && self.public_git_url.is_some()
+                && self.hook_public_keys.is_some();
+            if !complete {
+                return Err(ApiError::invalid(
+                    "backend_endpoint",
+                    "With [backends], set all four top-level backend fields for the instance named default, or none",
+                )
+                .into());
+            }
+        }
+        let from_top_level = legacy || instances.is_empty();
+        if from_top_level {
+            if instances.contains_key(DEFAULT_INSTANCE) {
+                return Err(ApiError::invalid(
+                    "backends",
+                    "The top-level backend fields describe the instance named default; define it once",
+                )
+                .into());
+            }
+            let built_in = Self::default();
+            let pick = |value: &Option<String>, fallback: Option<String>| {
+                value.clone().or(fallback).unwrap_or_default()
+            };
+            instances.insert(
+                DEFAULT_INSTANCE.to_owned(),
+                InstanceConfig {
+                    endpoint: pick(&self.backend_endpoint, built_in.backend_endpoint),
+                    git_url: pick(&self.backend_git_url, built_in.backend_git_url),
+                    public_git_url: pick(&self.public_git_url, built_in.public_git_url),
+                    hook_public_keys: self
+                        .hook_public_keys
+                        .clone()
+                        .or(built_in.hook_public_keys)
+                        .unwrap_or_default(),
+                },
+            );
+        }
+        for (name, instance) in &instances {
+            // Errors name the field as the operator wrote it.
+            let field = |key: &str, top_level: &str| {
+                if from_top_level && name == DEFAULT_INSTANCE {
+                    top_level.to_owned()
+                } else {
+                    format!("backends.{name}.{key}")
+                }
+            };
+            if !crate::backends::valid_instance_name(name) {
+                return Err(ApiError::invalid(
+                    &format!("backends.{name}"),
+                    "Instance names have 1 to 63 lowercase ASCII letters, digits and -, starting with a letter or digit",
+                )
+                .into());
+            }
+            for (value, key, top_level) in [
+                (&instance.git_url, "git_url", "backend_git_url"),
+                (&instance.public_git_url, "public_git_url", "public_git_url"),
+            ] {
+                let valid = url::Url::parse(value).is_ok_and(|url| {
+                    matches!(url.scheme(), "http" | "https")
+                        && url.host_str().is_some()
+                        && url.username().is_empty()
+                        && url.password().is_none()
+                        && url.query().is_none()
+                        && url.fragment().is_none()
+                        && url.path().ends_with('/')
+                });
+                if !valid {
+                    return Err(ApiError::invalid(
+                        &field(key, top_level),
+                        "Expected an HTTP base URL ending in / without credentials",
+                    )
+                    .into());
+                }
+            }
+            let keys = field("hook_public_keys", "hook_public_keys");
+            if !(1..=2).contains(&instance.hook_public_keys.len()) {
+                return Err(
+                    ApiError::invalid(&keys, "Configure one or two verification keys").into(),
+                );
+            }
+            for key in &instance.hook_public_keys {
+                private_name(key, &keys)?;
+            }
+        }
+        Ok(instances)
+    }
+
+    pub fn new_repositories(&self) -> &str {
+        self.new_repositories.as_deref().unwrap_or(DEFAULT_INSTANCE)
+    }
+
+    /// The hook verification keys of each instance. A key belongs to one
+    /// instance, so two instances that list the same key are refused.
+    pub fn verifying_keys(&self, directory: &Path) -> Result<BTreeMap<String, Vec<VerifyingKey>>> {
+        let keys: BTreeMap<String, Vec<VerifyingKey>> = self
+            .instances()?
+            .into_iter()
+            .map(|(name, instance)| {
+                let keys = instance
+                    .hook_public_keys
+                    .iter()
+                    .map(|file| {
+                        let path = private_name(file, "hook_public_keys")?;
+                        let read = || -> Result<VerifyingKey> {
+                            let bytes = read_private(&directory.join(path), 8192)?;
+                            Ok(VerifyingKey::from_pem(std::str::from_utf8(&bytes)?)?)
+                        };
+                        // Name the instance whose key cannot be used.
+                        read().map_err(|error| {
+                            ApiError::invalid(
+                                &format!("backends.{name}.hook_public_keys"),
+                                &format!("Cannot use the hook key {file}: {error}"),
+                            )
+                            .into()
+                        })
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                Ok((name, keys))
             })
-            .collect()
+            .collect::<Result<_>>()?;
+        let mut owners = std::collections::HashMap::new();
+        for (name, list) in &keys {
+            for key in list {
+                if let Some(other) = owners.insert(key.keyid().to_owned(), name.as_str())
+                    && other != name
+                {
+                    return Err(ApiError::invalid(
+                        "hook_public_keys",
+                        &format!(
+                            "Instances {other} and {name} list the same hook key {}; each instance signs with its own key",
+                            key.keyid()
+                        ),
+                    )
+                    .into());
+                }
+            }
+        }
+        Ok(keys)
     }
 }
 
@@ -461,4 +617,133 @@ fn write_new_private(path: &Path, bytes: &[u8]) -> Result<()> {
     file.write_all(bytes)?;
     file.sync_all()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(text: &str) -> Config {
+        toml::from_str(text).unwrap()
+    }
+
+    fn names(config: &Config) -> Vec<String> {
+        config.instances().unwrap().into_keys().collect()
+    }
+
+    /// All four top-level fields, describing `default`.
+    const TOP: &str = r#"
+backend_endpoint = "http://enroute:8082"
+backend_git_url = "http://enroute:8083/"
+public_git_url = "https://git.example/"
+hook_public_keys = ["hook-public.pem"]
+"#;
+
+    const EAST: &str = r#"
+[backends.east]
+endpoint = "http://east:8082"
+git_url = "http://east:8083/"
+public_git_url = "https://east.example/"
+hook_public_keys = ["east-hook.pem"]
+"#;
+
+    #[test]
+    fn the_top_level_fields_describe_the_default_instance() {
+        // What `cambium init` writes loads back as the same single instance.
+        let written = toml::to_string(&Config::default()).unwrap();
+        let config = parse(&written);
+        assert_eq!(names(&config), ["default"]);
+        assert_eq!(config.new_repositories(), "default");
+        // Leaving every backend field out keeps the built-in values.
+        let minimal = parse("");
+        assert_eq!(
+            minimal.instances().unwrap()["default"],
+            config.instances().unwrap()["default"]
+        );
+        // One field set takes the rest from the built-in values.
+        let partial = parse(r#"public_git_url = "https://git.example/""#);
+        let default = &partial.instances().unwrap()["default"];
+        assert_eq!(default.public_git_url, "https://git.example/");
+        assert_eq!(default.endpoint, "http://127.0.0.1:8082");
+    }
+
+    #[test]
+    fn named_instances_join_or_replace_the_default_instance() {
+        let both = parse(&format!("{TOP}{EAST}"));
+        assert_eq!(names(&both), ["default", "east"]);
+        assert_eq!(
+            both.instances().unwrap()["east"].public_git_url,
+            "https://east.example/"
+        );
+        let only = parse(&format!("new_repositories = \"east\"\n{EAST}"));
+        assert_eq!(names(&only), ["east"]);
+        assert_eq!(only.new_repositories(), "east");
+    }
+
+    #[test]
+    fn instance_configuration_errors_are_refused() {
+        for text in [
+            EAST.replace("backends.east", "backends.East"),
+            EAST.replace("backends.east", "backends.-east"),
+            EAST.replace("https://east.example/", "https://user:pw@east.example/"),
+            EAST.replace("http://east:8083/", "http://east:8083/git"),
+            EAST.replace(r#"["east-hook.pem"]"#, "[]"),
+            EAST.replace(r#"["east-hook.pem"]"#, r#"["a.pem", "b.pem", "c.pem"]"#),
+            EAST.replace("east-hook.pem", "../east-hook.pem"),
+        ] {
+            assert!(parse(&text).instances().is_err(), "{text}");
+        }
+        assert!(toml::from_str::<Config>(&EAST.replace("endpoint =", "endpiont =")).is_err());
+    }
+
+    #[test]
+    fn errors_name_the_instance_and_the_field() {
+        let field = |text: &str| -> String {
+            let error = parse(text).instances().unwrap_err();
+            let error = error.downcast_ref::<ApiError>().expect("an ApiError");
+            error.details["field"].as_str().unwrap().to_owned()
+        };
+        assert_eq!(
+            field(&EAST.replace("http://east:8083/", "http://east:8083/git")),
+            "backends.east.git_url"
+        );
+        assert_eq!(
+            field(&EAST.replace("https://east.example/", "not a url")),
+            "backends.east.public_git_url"
+        );
+        assert_eq!(
+            field(&EAST.replace(r#"["east-hook.pem"]"#, "[]")),
+            "backends.east.hook_public_keys"
+        );
+        assert_eq!(field(r#"backend_git_url = "ftp://x/""#), "backend_git_url");
+        assert_eq!(field(r#"public_git_url = "ftp://x/""#), "public_git_url");
+        assert_eq!(field("hook_public_keys = []"), "hook_public_keys");
+        // Without the top-level fields, default is a named instance too.
+        assert_eq!(
+            field(
+                &EAST
+                    .replace("backends.east", "backends.default")
+                    .replace("http://east:8083/", "http://east:8083/git")
+            ),
+            "backends.default.git_url"
+        );
+        assert_eq!(
+            field(&EAST.replace("backends.east", "backends.East")),
+            "backends.East"
+        );
+        // The top-level fields already describe default.
+        assert_eq!(
+            field(&format!(
+                "{TOP}{}",
+                EAST.replace("backends.east", "backends.default")
+            )),
+            "backends"
+        );
+        // Beside named instances, one stray top-level field would otherwise
+        // create an instance at the built-in addresses.
+        assert_eq!(
+            field(&format!("hook_public_keys = [\"old.pem\"]\n{EAST}")),
+            "backend_endpoint"
+        );
+    }
 }

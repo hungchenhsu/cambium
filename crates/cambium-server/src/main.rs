@@ -1,8 +1,13 @@
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
-use cambium_backend_enroute::{EnrouteBackend, hooks::HookAdapter};
+use cambium_backend::Backend;
+use cambium_backend_enroute::{
+    EnrouteBackend,
+    hooks::{HookAdapter, HookSigner},
+};
 use cambium_protocol::{ApiError, ErrorCode, IdentityId, RequestId, Scope, TenantId, TokenId};
 use cambium_server::{
+    backends::Backends,
     deployment::{self, Config, MetadataStore},
     git_policy::Policy,
     secrets::{new_token, token_hash},
@@ -98,12 +103,18 @@ async fn main() {
             };
             eprintln!("{}", json!(api_error.response(RequestId::new())));
         } else {
-            match error
-                .downcast_ref::<StoreError>()
-                .and_then(StoreError::diagnostic)
+            if let Some(api_error) = error.downcast_ref::<ApiError>()
+                && !api_error.details.is_empty()
             {
-                Some(diagnostic) => eprintln!("cambium: {error} ({diagnostic})"),
-                None => eprintln!("cambium: {error}"),
+                eprintln!("cambium: {error} {}", json!(api_error.details));
+            } else {
+                match error
+                    .downcast_ref::<StoreError>()
+                    .and_then(StoreError::diagnostic)
+                {
+                    Some(diagnostic) => eprintln!("cambium: {error} ({diagnostic})"),
+                    None => eprintln!("cambium: {error}"),
+                }
             }
         }
         std::process::exit(1);
@@ -223,33 +234,45 @@ async fn run_command(
         }
         Command::Serve => {
             let key = deployment::response_key(&cli.data_dir)?;
-            let keys = config.verifying_keys(&cli.data_dir)?;
+            let instances = config.instances()?;
+            let mut keys = config.verifying_keys(&cli.data_dir)?;
             let clock = Arc::new(SystemClock);
             let copies = Arc::new(cambium_server::internal_copy::CopyTokens {
                 store: store.clone(),
                 clock: clock.clone(),
             });
-            let backend = EnrouteBackend::connect(
-                &config.backend_endpoint,
-                &config.backend_git_url,
-                Some(copies),
-            )
-            .await?;
-            let mut app = App::new(
+            let mut backends = BTreeMap::new();
+            let mut public_git_urls = BTreeMap::new();
+            for (name, instance) in &instances {
+                let backend = EnrouteBackend::connect(
+                    &instance.endpoint,
+                    &instance.git_url,
+                    Some(copies.clone()),
+                )
+                .await?;
+                backends.insert(name.clone(), Arc::new(backend) as Arc<dyn Backend>);
+                public_git_urls.insert(name.clone(), instance.public_git_url.clone());
+            }
+            let mut app = App::with_backends(
                 store,
-                Arc::new(backend),
+                Backends::new(backends)?,
                 clock,
                 &key,
-                config.public_git_url.clone(),
+                public_git_urls,
             );
+            app.new_repositories = config.new_repositories().to_owned();
             app.lifecycle = config.branches.clone();
             app.compaction = config.compaction.clone();
             let app = Arc::new(app);
-            let hooks = Arc::new(HookAdapter::new(
-                keys,
-                &config.hook_endpoint,
-                Arc::new(Policy::new(app.clone())),
-            )?);
+            app.check_instances_configured().await?;
+            let signers = instances
+                .keys()
+                .map(|name| HookSigner {
+                    keys: keys.remove(name).unwrap_or_default(),
+                    policy: Arc::new(Policy::for_instance(app.clone(), name)),
+                })
+                .collect();
+            let hooks = Arc::new(HookAdapter::with_signers(signers, &config.hook_endpoint)?);
             let hook_listener = tokio::net::TcpListener::bind(config.hooks_listen).await?;
             let public_listener = tokio::net::TcpListener::bind(config.api_listen).await?;
             app.recover_at_startup().await?;
