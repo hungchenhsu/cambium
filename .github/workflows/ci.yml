@@ -56,6 +56,11 @@ jobs:
           CAMBIUM_TEST_POSTGRES_URL: postgres://cambium:cambium-ci@127.0.0.1:5432/postgres
           CAMBIUM_TEST_REQUIRE_POSTGRES: "1"
         run: cargo test --locked -p cambium-store
+      - name: Run the server deployment tests against Postgres
+        env:
+          CAMBIUM_TEST_POSTGRES_URL: postgres://cambium:cambium-ci@127.0.0.1:5432/postgres
+          CAMBIUM_TEST_REQUIRE_POSTGRES: "1"
+        run: cargo test --locked -p cambium-server --test deployment
 
   licenses:
     name: License policy

@@ -3,13 +3,13 @@ use std::{path::PathBuf, sync::Arc};
 use cambium_backend_enroute::{EnrouteBackend, hooks::HookAdapter};
 use cambium_protocol::{ApiError, ErrorCode, IdentityId, RequestId, Scope, TenantId, TokenId};
 use cambium_server::{
-    deployment::{self, Config},
+    deployment::{self, Config, MetadataStore},
     git_policy::Policy,
     secrets::{new_token, token_hash},
     service::{App, Clock, SystemClock},
     transport::{PublicState, hook_router, public_router},
 };
-use cambium_store::{Bootstrap, MintToken, SqliteStore, Store, StoreError};
+use cambium_store::{Bootstrap, MintToken, StoreError, compaction::CompactionStore};
 use clap::{Parser, Subcommand};
 use serde_json::{Value, json};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -32,7 +32,13 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Create private deployment keys, configuration, and an empty metadata store.
-    Init,
+    ///
+    /// For Postgres, set CAMBIUM_POSTGRES_URL to an empty database's
+    /// postgres:// URL. Init saves it in a private file in the data directory.
+    Init {
+        #[arg(long, value_enum, default_value_t = MetadataStore::Sqlite)]
+        metadata_store: MetadataStore,
+    },
     /// Start the public API/MCP and private signed-hook listeners.
     Serve,
     /// Host-only tenant, human credential, and revocation administration.
@@ -82,21 +88,46 @@ async fn main() {
             let api_error = if let Some(error) = error.downcast_ref::<ApiError>() {
                 error.clone()
             } else if let Some(error) = error.downcast_ref::<StoreError>() {
-                ApiError::new(error.code())
+                match error {
+                    // Refusals the store wrote itself carry no stored values.
+                    StoreError::Request(error) => error.clone(),
+                    _ => ApiError::new(error.code()),
+                }
             } else {
                 ApiError::new(ErrorCode::Internal)
             };
             eprintln!("{}", json!(api_error.response(RequestId::new())));
         } else {
-            eprintln!("cambium: {error}");
+            match error
+                .downcast_ref::<StoreError>()
+                .and_then(StoreError::diagnostic)
+            {
+                Some(diagnostic) => eprintln!("cambium: {error} ({diagnostic})"),
+                None => eprintln!("cambium: {error}"),
+            }
         }
         std::process::exit(1);
     }
 }
 
 async fn run(cli: &Cli) -> deployment::Result<()> {
-    if matches!(cli.command, Command::Init) {
-        deployment::initialize(&cli.data_dir, &Config::default()).await?;
+    if let Command::Init { metadata_store } = cli.command {
+        let mut config = Config::default();
+        config.metadata.store = metadata_store;
+        // Only an environment variable: a command-line argument would expose
+        // the password to other local users through the process list.
+        let url = match metadata_store {
+            MetadataStore::Sqlite => None,
+            MetadataStore::Postgres => {
+                Some(std::env::var("CAMBIUM_POSTGRES_URL").map_err(|_| {
+                    ApiError::invalid(
+                        "postgres_url",
+                        "Set CAMBIUM_POSTGRES_URL to a postgres:// URL",
+                    )
+                })?)
+            }
+        };
+        deployment::initialize(&cli.data_dir, &config, url.as_deref()).await?;
         println!(
             "{}",
             json!({"initialized": true, "config": cli.data_dir.join("cambium.toml")})
@@ -104,22 +135,28 @@ async fn run(cli: &Cli) -> deployment::Result<()> {
         return Ok(());
     }
     let config = Config::load(&cli.data_dir)?;
-    deployment::check_private_file(&cli.data_dir.join("metadata.sqlite"))?;
     // Only the service claims ownership and recovers abandoned running operations.
     let _lock = if matches!(cli.command, Command::Serve) {
         Some(deployment::acquire_process_lock(&cli.data_dir)?)
     } else {
         None
     };
-    let store = Arc::new(
-        SqliteStore::open(
-            cli.data_dir.join("metadata.sqlite"),
-            config.token_settings()?,
-        )
-        .await?,
-    );
+    let deployment_store = deployment::open_store(&cli.data_dir, &config).await?;
+    let store = deployment_store.shared();
+    let result = run_command(cli, &config, &deployment_store, store).await;
+    // Connections that a finished HTTP task still holds must not block exit.
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), deployment_store.close()).await;
+    result
+}
+
+async fn run_command(
+    cli: &Cli,
+    config: &Config,
+    deployment_store: &deployment::DeploymentStore,
+    store: Arc<dyn CompactionStore>,
+) -> deployment::Result<()> {
     match &cli.command {
-        Command::Init => unreachable!(),
+        Command::Init { .. } => unreachable!(),
         Command::Admin { command } => {
             let now = SystemClock.now_ms();
             let value = match command {
@@ -167,8 +204,8 @@ async fn run(cli: &Cli) -> deployment::Result<()> {
                     tenant_id,
                     token_id,
                 } => {
-                    store
-                        .deployment_revoke_token(tenant_id, token_id, now)
+                    deployment_store
+                        .revoke_token(tenant_id, token_id, now)
                         .await?;
                     json!({"token_id": token_id, "revoked": true})
                 }
@@ -176,8 +213,8 @@ async fn run(cli: &Cli) -> deployment::Result<()> {
                     tenant_id,
                     identity_id,
                 } => {
-                    store
-                        .deployment_disable_identity(tenant_id, identity_id, now)
+                    deployment_store
+                        .disable_identity(tenant_id, identity_id, now)
                         .await?;
                     json!({"identity_id": identity_id, "disabled": true})
                 }
@@ -198,9 +235,15 @@ async fn run(cli: &Cli) -> deployment::Result<()> {
                 Some(copies),
             )
             .await?;
-            let mut app = App::new(store, Arc::new(backend), clock, &key, config.public_git_url);
-            app.lifecycle = config.branches;
-            app.compaction = config.compaction;
+            let mut app = App::new(
+                store,
+                Arc::new(backend),
+                clock,
+                &key,
+                config.public_git_url.clone(),
+            );
+            app.lifecycle = config.branches.clone();
+            app.compaction = config.compaction.clone();
             let app = Arc::new(app);
             let hooks = Arc::new(HookAdapter::new(
                 keys,
@@ -211,9 +254,10 @@ async fn run(cli: &Cli) -> deployment::Result<()> {
             let public_listener = tokio::net::TcpListener::bind(config.api_listen).await?;
             app.recover_at_startup().await?;
             let worker_app = app.clone();
+            let maintenance_interval_ms = config.maintenance_interval_ms;
             let maintenance = tokio::spawn(async move {
                 let mut interval = tokio::time::interval(std::time::Duration::from_millis(
-                    config.maintenance_interval_ms,
+                    maintenance_interval_ms,
                 ));
                 loop {
                     interval.tick().await;
@@ -241,7 +285,7 @@ async fn run(cli: &Cli) -> deployment::Result<()> {
                 public_listener,
                 public_router(PublicState {
                     app,
-                    allowed_origins: config.allowed_origins,
+                    allowed_origins: config.allowed_origins.clone(),
                 }),
             );
             let hooks = axum::serve(hook_listener, hook_router(hooks));

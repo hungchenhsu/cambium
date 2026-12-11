@@ -20,6 +20,29 @@ mod deployment;
 mod lifecycle;
 mod operations;
 
+/// Closes the write pool and releases the writer lock held by `connection`.
+///
+/// The pool is marked closed first, so it opens no replacement that would take
+/// the lock again; the connection is detached, so it never returns to the pool,
+/// even if this future is dropped.
+async fn release_writer(writer: &PgPool, connection: sqlx::pool::PoolConnection<sqlx::Postgres>) {
+    let closed = writer.close();
+    let mut connection = connection.detach();
+    let _ = sqlx::query("SELECT pg_advisory_unlock($1)")
+        .bind(WRITER_LOCK)
+        .execute(&mut connection)
+        .await;
+    let _ = connection.close().await;
+    closed.await;
+}
+
+#[derive(Clone, Copy)]
+enum Schema {
+    Create,
+    Existing,
+    Any,
+}
+
 /// Session advisory lock key held by the deployment's single writer.
 const WRITER_LOCK: i64 = 0x6361_6d62_6975_6d00;
 
@@ -115,7 +138,30 @@ impl PostgresStore {
     /// The write connection holds a session advisory lock. A replacement
     /// connection must take it again; until it can, writes fail after the acquire
     /// timeout. So this process never writes while another one holds the lock.
+    ///
+    /// This creates the schema in an empty database, which suits disposable test
+    /// databases. A deployment uses [`Self::open_existing`] instead.
     pub async fn open(url: &str, settings: TokenSettings) -> StoreResult<Self> {
+        Self::connect(url, settings, Schema::Any).await
+    }
+
+    /// Opens a database that `create` already initialized, and applies newer
+    /// migrations. It refuses an empty database, which means the URL names a
+    /// different database than the one the deployment was initialized with.
+    pub async fn open_existing(url: &str, settings: TokenSettings) -> StoreResult<Self> {
+        Self::connect(url, settings, Schema::Existing).await
+    }
+
+    /// Creates the schema in a database that holds no Cambium metadata yet.
+    ///
+    /// A new deployment generates new keys, so it must never adopt metadata
+    /// that an earlier deployment's keys protect. The check runs on the write
+    /// connection while it holds the writer lock, before any migration.
+    pub async fn create(url: &str, settings: TokenSettings) -> StoreResult<Self> {
+        Self::connect(url, settings, Schema::Create).await
+    }
+
+    async fn connect(url: &str, settings: TokenSettings, schema: Schema) -> StoreResult<Self> {
         if settings.human_max_lifetime_ms <= 0
             || settings.agent_max_lifetime_ms <= 0
             || settings.max_delegation_depth == 0
@@ -135,6 +181,14 @@ impl PostgresStore {
             .bind(WRITER_LOCK)
             .fetch_one(&mut probe)
             .await?;
+        // Postgres releases a session's locks only when its backend exits,
+        // after the client has gone; release explicitly so the pool can take it.
+        if free {
+            sqlx::query("SELECT pg_advisory_unlock($1)")
+                .bind(WRITER_LOCK)
+                .execute(&mut probe)
+                .await?;
+        }
         probe.close().await?;
         if !free {
             return Err(invalid(
@@ -166,7 +220,29 @@ impl PostgresStore {
             })
             .connect_with(options.clone())
             .await?;
-        sqlx::migrate!("./migrations/postgres").run(&writer).await?;
+        // Check and migrate on one connection, so both run under the same lock.
+        let mut connection = writer.acquire().await?;
+        let initialized: bool =
+            sqlx::query_scalar("SELECT to_regclass('_sqlx_migrations') IS NOT NULL")
+                .fetch_one(&mut *connection)
+                .await?;
+        let refusal = match (schema, initialized) {
+            (Schema::Create, true) => {
+                Some("The database already holds Cambium metadata; use an empty database")
+            }
+            (Schema::Existing, false) => {
+                Some("The database holds no Cambium metadata; check the URL or run cambium init")
+            }
+            _ => None,
+        };
+        if let Some(reason) = refusal {
+            release_writer(&writer, connection).await;
+            return Err(invalid("database_url", reason));
+        }
+        sqlx::migrate!("./migrations/postgres")
+            .run(&mut *connection)
+            .await?;
+        drop(connection);
         let readers = PgPoolOptions::new()
             .max_connections(4)
             .after_connect(|connection, _| {
@@ -186,9 +262,17 @@ impl PostgresStore {
         })
     }
 
+    /// Closes both pools. The writer lock is released before the write
+    /// connection closes, so a successor can open the database as soon as this
+    /// returns. If the write connection is lost, stays busy past the acquire
+    /// timeout, or this future is dropped mid-release, the lock is freed only
+    /// when Postgres ends that connection's backend.
     pub async fn close(&self) {
         self.readers.close().await;
-        self.writer.close().await;
+        match self.writer.acquire().await {
+            Ok(connection) => release_writer(&self.writer, connection).await,
+            Err(_) => self.writer.close().await,
+        }
     }
 
     async fn identity_at(

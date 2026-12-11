@@ -276,10 +276,19 @@ CAMBIUM_TEST_POSTGRES_URL=postgres://cambium@127.0.0.1:5432/postgres \
 Each Postgres test reports the connected server version and disposable database
 name in its captured output. The CI job "Store suite on Postgres" sets
 `CAMBIUM_TEST_REQUIRE_POSTGRES=1`, which makes a silent fallback to SQLite fail.
-The server cannot use Postgres yet. The store suite covers authorization,
-idempotency, provenance, schema, and a branch lifecycle and compaction fence
-smoke test; the full lifecycle and compaction paths are exercised only by the
-server's integration tests, which still use SQLite.
+The same job runs the server's deployment tests, which initialize Postgres
+deployments through `cambium init --metadata-store postgres` and run the host
+commands against them ([local setup](local-development.md#postgres-metadata)).
+The store suite covers authorization, idempotency, provenance, schema, and a
+branch lifecycle and compaction fence smoke test. The full lifecycle and
+compaction paths are exercised by the server's integration suites, which the
+Enroute workflow runs on SQLite and again on Postgres. Set the same variables
+with `ENROUTE_BIN` to run them locally. Restarts that a test simulates reuse
+the open Postgres store, because a second writer is refused while the first
+holds the lock. Each test opens up to five connections; lower `--test-threads`
+if a local server's `max_connections` is small. A killed test run can leave
+databases named `cambium_server_test_*` or `cambium_test_*` behind; drop them
+with `DROP DATABASE ... WITH (FORCE)`.
 
 `SqliteStore::open` uses a single writer, a separate read pool, WAL, foreign keys,
 FULL synchronization, and a five-second busy timeout. Mutations re-resolve the

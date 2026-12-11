@@ -106,5 +106,18 @@ jobs:
         env:
           ENROUTE_BIN: ${{ github.workspace }}/target/enroute/target/debug/enroute
         run: cargo test --locked -p cambium-server --test durability -- --ignored
+      - name: Start a disposable Postgres server
+        run: |
+          sudo apt-get install -y postgresql
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE cambium LOGIN CREATEDB PASSWORD 'cambium-ci'"
+          psql --version
+      - name: Run the server integration suites against Postgres
+        env:
+          ENROUTE_BIN: ${{ github.workspace }}/target/enroute/target/debug/enroute
+          MCP_CLIENT_PYTHON: ${{ runner.temp }}/mcp-client/bin/python
+          CAMBIUM_TEST_POSTGRES_URL: postgres://cambium:cambium-ci@127.0.0.1:5432/postgres
+          CAMBIUM_TEST_REQUIRE_POSTGRES: "1"
+        run: cargo test --locked -p cambium-server --test service --test transports --test lifecycle --test durability -- --ignored
       - name: Verify source remained pinned
         run: python3 scripts/prepare_enroute.py --verify
