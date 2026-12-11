@@ -24,7 +24,7 @@ are not implemented.
 | --- | --- | --- |
 | Copy the source engine's database or bucket | Same-version backup/restore using the backend's own format. [Local restore procedure](../backup.md) | The destination engine would need to interpret another engine's internal format. |
 | Use `Backend::copy_refs` | Moving between repository IDs that a single configured backend can address. [ADR-0007](0007-storage-backend-interface.md) | The interface does not address two independent backend instances. |
-| Have the source engine push to the destination (Enroute's `PushToRemote`) | Two instances of an engine that can push to a remote Git listener. | One backend would reach another backend's listener directly, which [ADR-0002](0002-git-compatible-edge.md) rules out, and it works only between engines that implement it. |
+| Have the source engine push to the destination (Enroute's `PushToRemote`) | Two instances of an engine that can push to a remote Git listener; compaction already uses it toward the same deployment's Git listener ([ADR-0008](0008-git-traffic-authorization.md)). | It works only between engines that implement it, and the source backend would hold a write grant for another deployment. The chosen transfer keeps the grant and both connections in Cambium's migration job, whichever engines are involved. |
 | Transfer named refs using Git and verify from a new destination clone | Two adapters that expose compatible, authorized Git endpoints and agree on object format and ref representation. [Git mirror clone](https://git-scm.com/docs/git-clone) | Requires authoritative ref enumeration, a stable source and a fresh destination. Git does not contain Cambium's metadata. |
 
 ## Decision
