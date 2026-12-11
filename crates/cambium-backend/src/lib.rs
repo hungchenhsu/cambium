@@ -63,6 +63,9 @@ pub struct Capabilities {
     pub reclaims_unreachable_objects: bool,
     pub durable_seal: bool,
     pub durable_ref_creation: bool,
+    /// ADR-0026: the backend stores only refs that hold an object ID, plus
+    /// `HEAD` as the default branch, so it can be a migration source.
+    pub direct_refs_only: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

@@ -122,6 +122,7 @@ async fn http_mcp_and_stock_git_share_live_authorization() {
     let other = &users[1].0;
     let clock = Arc::new(SystemClock);
     assert!(server.backend.capabilities().durable_seal);
+    assert!(server.backend.capabilities().direct_refs_only);
     let backend = EnrouteBackend::connect(
         &server.api,
         &server.git,

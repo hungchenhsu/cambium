@@ -283,6 +283,9 @@ impl Backend for EnrouteBackend {
             reclaims_unreachable_objects: false,
             durable_seal: true,
             durable_ref_creation: true,
+            // Enroute keeps refs as name and object ID; HEAD is the default
+            // branch (ref.proto, upload_pack.rs at the pinned commit).
+            direct_refs_only: true,
         }
     }
 
