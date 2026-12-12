@@ -29,6 +29,6 @@ Each ADR records one decision: its context, the decision itself, and its consequ
 | [0023](0023-backend-migration.md) | Preserve Git object identity when moving a repository | Accepted |
 | [0024](0024-apache-only-licensing.md) | One license, Apache-2.0 | Accepted; supersedes 0003 |
 | [0025](0025-order-of-work.md) | Build merge policy before history | Accepted; amends 0001 |
-| [0026](0026-backend-migration-implementation.md) | Implement repository moves between backend instances | Proposed; amends 0007, 0008, 0009, 0011, 0012, 0013, and 0015 |
+| [0026](0026-backend-migration-implementation.md) | Implement repository moves between backend instances | Accepted; amends 0007, 0008, 0009, 0011, 0012, 0013, and 0015 |
 
 New ADRs use the next number and the sections Status, Date, Context, Decision, and Consequences.

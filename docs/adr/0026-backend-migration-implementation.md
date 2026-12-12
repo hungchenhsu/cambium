@@ -1,7 +1,7 @@
 # ADR-0026: Implement repository moves between backend instances
 
-- **Status:** Proposed; amends ADR-0007, ADR-0008, ADR-0009, ADR-0011, ADR-0012, ADR-0013 and ADR-0015 as listed below
-- **Date:** 2026-12-11
+- **Status:** Accepted; amends ADR-0007, ADR-0008, ADR-0009, ADR-0011, ADR-0012, ADR-0013 and ADR-0015 as listed below
+- **Date:** 2026-12-11 (accepted 2026-12-12)
 
 ## Context
 

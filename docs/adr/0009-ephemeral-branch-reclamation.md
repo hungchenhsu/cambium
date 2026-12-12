@@ -1,6 +1,6 @@
 # ADR-0009: Reclaiming storage from expired ephemeral branches
 
-- **Status:** Accepted; final reconciliation, deletion, and timing rules are superseded by [ADR-0013](0013-sealed-generation-reclamation.md), recoverable branch creation by [ADR-0015](0015-durable-ref-creation-receipts.md), rescue naming by [ADR-0016](0016-multiple-rescue-values.md), and reconciliation progress and recovery ordering by [ADR-0017](0017-durable-reconciliation-progress.md)
+- **Status:** Accepted; final reconciliation, deletion, and timing rules are superseded by [ADR-0013](0013-sealed-generation-reclamation.md), recoverable branch creation by [ADR-0015](0015-durable-ref-creation-receipts.md), rescue naming by [ADR-0016](0016-multiple-rescue-values.md), and reconciliation progress and recovery ordering by [ADR-0017](0017-durable-reconciliation-progress.md); internal copies, the fence rules, expiry, compaction and the TTL cap are amended for repository moves by [ADR-0026](0026-backend-migration-implementation.md)
 - **Date:** 2026-10-18
 
 ## Context

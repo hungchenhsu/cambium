@@ -1,6 +1,6 @@
 # ADR-0013: Seal an old generation before final reconciliation
 
-- **Status:** Accepted; amends ADR-0006, ADR-0007, and ADR-0009 as specified below; reconciliation progress and recovery ordering are amended by [ADR-0017](0017-durable-reconciliation-progress.md)
+- **Status:** Accepted; amends ADR-0006, ADR-0007, and ADR-0009 as specified below; reconciliation progress and recovery ordering are amended by [ADR-0017](0017-durable-reconciliation-progress.md); compaction start and step 5 are amended for repository moves by [ADR-0026](0026-backend-migration-implementation.md)
 - **Date:** 2026-10-23
 
 ## Context
