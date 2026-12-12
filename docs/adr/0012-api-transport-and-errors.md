@@ -1,6 +1,6 @@
 # ADR-0012: API transport and error code registry
 
-- **Status:** Accepted
+- **Status:** Accepted; the meaning of `repository_busy` is amended by [ADR-0026](0026-backend-migration-implementation.md)
 - **Date:** 2026-10-18
 
 ## Context

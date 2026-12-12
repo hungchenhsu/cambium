@@ -1,6 +1,6 @@
 # ADR-0015: Durable receipts for ref creation
 
-- **Status:** Accepted; amends ADR-0006, ADR-0007, and ADR-0009 as specified below
+- **Status:** Accepted; amends ADR-0006, ADR-0007, and ADR-0009 as specified below; the capability probes before serving are made per backend instance by [ADR-0026](0026-backend-migration-implementation.md)
 - **Date:** 2026-10-23
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR-0011: Tenancy and authentication model
 
-- **Status:** Accepted; the token-mint response replay exception is superseded by [ADR-0014](0014-encrypted-idempotency-responses.md)
+- **Status:** Accepted; the token-mint response replay exception is superseded by [ADR-0014](0014-encrypted-idempotency-responses.md); the rule that an internal token resolves to no principal is extended to every internal token kind by [ADR-0026](0026-backend-migration-implementation.md)
 - **Date:** 2026-10-18
 
 ## Context
