@@ -58,11 +58,15 @@ searched; they are searched before the preview of
 | GitHub repository `cambium` | `ellinden` |
 
 Every other identifier that contains the code name changes the same way, with
-two exceptions:
+three exceptions:
 
 - The associated-data label `cambium-idempotency-v1` of encrypted idempotency
   responses ([ADR-0014](0014-encrypted-idempotency-responses.md)) stays. It
   separates one use of the key from others and is never shown to anyone.
+- The Postgres advisory lock key that admits one writer
+  ([ADR-0020](0020-postgres-store.md)) stays. It encodes `cambium`, and a new
+  key would let a server built before the rename and one built after it write
+  to the same database at once.
 - The benchmark seed labels in `scripts/benchmark_backends.py` stay, so that
   results remain comparable with earlier runs.
 
