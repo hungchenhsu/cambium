@@ -27,7 +27,7 @@ identifies the provider and root source selected by each feature.
 ### License evidence
 
 On 2026-11-20, each trial started with Cambium `b19627bab4b1` and its original
-`Cargo.lock` on a local scratch branch. In `crates/cambium-cli/Cargo.toml`,
+`Cargo.lock` on a local scratch branch. In `crates/ellinden-cli/Cargo.toml`,
 replace `reqwest.workspace = true` with
 `reqwest = { workspace = true, features = ["FEATURE"] }`, substituting one
 row's feature. Resolve the candidate lock, inspect its CLI graph, then run
@@ -94,7 +94,7 @@ choice.
 
 The implementation resolved rustls 0.23.48, ring 0.17.14 and rustls-native-certs
 0.8.5. The workspace and all four Apache graphs passed the same license checker.
-The [CLI integration test](../../crates/cambium-cli/tests/tls.rs) checks the
+The [CLI integration test](../../crates/ellinden-cli/tests/tls.rs) checks the
 explicit CA file against both matching and mismatched hostnames and compares
 the successful HTTPS output byte for byte with HTTP. The remaining platform
 tests are tracked in the [technical debt register](../TECH_DEBT_REGISTER.md).

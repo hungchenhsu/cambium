@@ -13,13 +13,13 @@ a second backend implementation is Phase 2 ([ADR-0025](0025-order-of-work.md)).
 
 Today one Cambium process talks to one Enroute instance. Its configuration names
 one gRPC endpoint, one internal Git URL, one public Git URL and the hook keys of
-that instance ([deployment](../../crates/cambium-server/src/deployment.rs)). A
+that instance ([deployment](../../crates/ellinden-server/src/deployment.rs)). A
 repository maps to one active generation, `<tenant id>/<repository id>/g<number>`,
 and nothing records which instance holds it. Internal copy tokens name only a
 compaction and a destination generation. The hook adapter accepts a call signed
-by any configured key ([hook adapter](../../crates/cambium-backend-enroute/src/hooks.rs)),
+by any configured key ([hook adapter](../../crates/ellinden-backend-enroute/src/hooks.rs)),
 and the policy does not know which instance made it
-([policy](../../crates/cambium-server/src/git_policy.rs)).
+([policy](../../crates/ellinden-server/src/git_policy.rs)).
 
 `cambium admin` works on the metadata store directly. On SQLite it runs beside
 `cambium serve`; on Postgres it needs the server stopped, because the server
@@ -38,7 +38,7 @@ The facts below about Enroute are from the pinned upstream commit
   (`crates/compute/src/push.rs`). A push that `pre_receive` admitted can land
   after its grant is revoked. This is why compaction's internal copies write
   only to temporary refs and why an unconfirmed copy never becomes active
-  ([compaction](../../crates/cambium-server/src/compaction.rs)). Migration keeps
+  ([compaction](../../crates/ellinden-server/src/compaction.rs)). Migration keeps
   the same rule.
 - Enroute checks a ref name's syntax and the update's compare-and-swap, but
   not conflicts between names (`crates/compute/src/git/refname.rs`,

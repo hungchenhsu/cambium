@@ -1,4 +1,4 @@
-"""Open a local Gitea PR from an agent's checkout-free Cambium work."""
+"""Open a local Gitea PR from an agent's checkout-free Ellinden work."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ import gitea
 from gitea import DemoError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from cambium_mcp import OperationError, call, connect, provision
+from ellinden_mcp import OperationError, call, connect, provision
 
 if TYPE_CHECKING:
     from mcp.client.session import ClientSession
@@ -95,7 +95,7 @@ async def experiment(
 async def provenance(
     session: ClientSession, repo: str, agent: str, commits: list[str],
 ) -> str:
-    lines = ["Cambium provenance for the proposed commits, oldest first.", ""]
+    lines = ["Ellinden provenance for the proposed commits, oldest first.", ""]
     for commit in commits:
         record = await call(session, "get_commit_provenance", {
             "repository_id": repo, "commit_id": commit,
@@ -149,7 +149,7 @@ def transfer(
         rf"http://127\.0\.0\.1:8083/[a-z0-9-]{{1,100}}/{re.escape(name)}\.git",
         source,
     ):
-        raise DemoError("Unexpected Cambium git_url for this local repository")
+        raise DemoError("Unexpected Ellinden git_url for this local repository")
     target = f"{gitea.ORIGIN}/{gitea.LOGIN}/{name}.git"
     with tempfile.TemporaryDirectory() as tmp:
         bare = Path(tmp)
@@ -171,7 +171,7 @@ async def run() -> dict[str, Any]:
     credentials = gitea.private_json(gitea.CREDENTIAL)
     gitea.verify_login(credentials)
     forge_token = credentials["token"]
-    bootstrap = gitea.private_json(gitea.ROOT / ".cambium-bootstrap.json")
+    bootstrap = gitea.private_json(gitea.ROOT / ".ellinden-bootstrap.json")
     name = f"handoff-{uuid4().hex[:16]}"
     async with connect(MCP, bootstrap["token"]) as operator:
         repository, agent, token = await provision(

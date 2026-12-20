@@ -20,14 +20,14 @@ If an earlier `scripts/prepare_enroute.py` run stopped partway, the script
 refuses the incomplete `target/enroute` checkout; delete that directory and
 run again.
 
-The script builds the locked `cambium` server and `cambium-cli` client in release
+The script builds the locked `ellinden` server and `ellinden-cli` client in release
 mode. It prepares or verifies the pinned, patched Enroute checkout and builds
-it with its own toolchain. The archive name contains the Cambium revision and
+it with its own toolchain. The archive name contains the Ellinden revision and
 Rust host triple. The script checks the inputs and revision again before
 installing the verified archive. Its top-level directory includes:
 
-- `bin/cambium`, `bin/cambium-cli` and `bin/enroute`.
-- The Cambium license (`LICENSE-APACHE`), the Enroute license and NOTICE, and
+- `bin/ellinden`, `bin/ellinden-cli` and `bin/enroute`.
+- The Ellinden license (`LICENSE-APACHE`), the Enroute license and NOTICE, and
   the backend source and patch pins in `vendor/enroute/manifest.toml`.
 - `examples/enroute-local.toml`, the configuration for the signed backend.
 
@@ -39,7 +39,7 @@ checks the bundled non-binary files against the checkout, then prints the
 archive's SHA-256 digest. The Linux and macOS builds target their native
 runner and libraries. A self-host still needs the Git version in the
 [local deployment guide](local-development.md) and the runtime libraries for
-that build. To run the guide from an extracted archive, use `bin/cambium`
+that build. To run the guide from an extracted archive, use `bin/ellinden`
 and `bin/enroute` wherever it references build output.
 
 Archive members carry no owner names, IDs or timestamps and have fixed modes, but the binaries
@@ -51,13 +51,13 @@ build of it.
 
 ## Container images
 
-The [Dockerfile](../Dockerfile) has separate `cambium` and `enroute` runtime
+The [Dockerfile](../Dockerfile) has separate `ellinden` and `enroute` runtime
 targets. The [Compose workflow](../.github/workflows/compose.yml) already
 builds both targets when the crates, backend pin or container files change and
 runs them together end to end, so this workflow does not build them again. To build on a machine with Docker:
 
 ```sh
-docker build --target cambium .
+docker build --target ellinden .
 docker build --target enroute .
 ```
 
@@ -76,7 +76,7 @@ Before any archive or image is distributed, it also needs:
 
 - [ ] License texts and copyright notices for the third-party crates linked
   into each binary, Enroute's included.
-- [ ] A statement that `cambium` and `cambium-cli` are Apache-2.0
+- [ ] A statement that `ellinden` and `ellinden-cli` are Apache-2.0
   ([ADR-0024](adr/0024-apache-only-licensing.md)), with the source revision
   they were built from.
 - [ ] Enroute's modification notice and patch (`vendor/enroute/README.md` and

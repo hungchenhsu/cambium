@@ -2,8 +2,8 @@
 
 By default the local setups keep Enroute's objects in a directory
 (`file://`). This guide moves them to an S3-compatible bucket. Only Enroute's
-configuration changes. Cambium's own configuration, its metadata store, and
-its API stay the same, because Cambium never reads the bucket
+configuration changes. Ellinden's own configuration, its metadata store, and
+its API stay the same, because Ellinden never reads the bucket
 ([ADR-0002](adr/0002-git-compatible-edge.md)).
 
 Read [what was tested](#what-was-tested) before relying on this for data you
@@ -15,12 +15,12 @@ cannot lose.
 | --- | --- | --- |
 | Bucket | Repository layers, checkpoints of repository state, and the registry nodes use to find each other | In the object store |
 | `node.data_dir` | Enroute's replicated log and node state | Still on a local disk that must persist |
-| Cambium metadata store | Tenants, tokens, repository and generation mapping, keys | Unchanged |
+| Ellinden metadata store | Tenants, tokens, repository and generation mapping, keys | Unchanged |
 
 Moving to a bucket does not make the node disk disposable. Enroute's own
 [storage documentation](https://github.com/enroute-sh/enroute/blob/bc0dc6efce9cbbce9a5368e594a9b28f18a12d40/docs/operate/storage-backends.md)
 says a node that loses `data_dir` starts again as a new node and does not
-recover its old identity. Cambium has not tested recovering a deployment from
+recover its old identity. Ellinden has not tested recovering a deployment from
 the bucket alone, so keep the node disk on persistent storage and back it up.
 
 ## Bucket requirements
@@ -48,7 +48,7 @@ Credentials in the URI query are rejected.
 
 ```toml
 [bucket]
-uri = "s3://my-bucket/cambium?region=us-east-1"
+uri = "s3://my-bucket/ellinden?region=us-east-1"
 
 [bucket.credentials]
 access_key_id = "${AWS_ACCESS_KEY_ID}"
@@ -59,7 +59,7 @@ For an S3-compatible service that is not AWS, add its endpoint:
 
 ```toml
 [bucket]
-uri = "s3://my-bucket/cambium?endpoint=https://s3.example.net&region=us-east-1"
+uri = "s3://my-bucket/ellinden?endpoint=https://s3.example.net&region=us-east-1"
 ```
 
 - `${NAME}` expands an environment variable when Enroute loads the file. A
@@ -89,8 +89,8 @@ a command, then start Enroute as in
 [local development](local-development.md#start-both-processes):
 
 ```sh
-CAMBIUM_DATA_DIR="$PWD/.cambium" \
-ENROUTE_HOOK_SIGNING_KEY="$(cat .cambium/hook-signing.pem)" \
+ELLINDEN_DATA_DIR="$PWD/.ellinden" \
+ENROUTE_HOOK_SIGNING_KEY="$(cat .ellinden/hook-signing.pem)" \
   target/enroute/target/debug/enroute \
   --config "file://$PWD/enroute-s3.toml" serve
 ```
@@ -155,7 +155,7 @@ expires a branch, waits for reclamation, and clones with stock Git.
 
 ## Reclamation in a bucket
 
-When Cambium compacts a repository it deletes the old backend generation
+When Ellinden compacts a repository it deletes the old backend generation
 ([branch lifecycle](branch-lifecycle.md)). Enroute's sweep then deletes that
 generation's layer objects from the bucket. With Enroute's defaults the sweep
 runs every hour and keeps an unnamed layer for six hours, so storage is
@@ -178,7 +178,7 @@ the script, not from running it against a bucket:
   restarts `enroute` from the image's `file://` configuration.
 
 Until a tested procedure exists, back up an S3 deployment by hand: stop
-`cambium` and `enroute`, then copy the metadata store, the node disk, and the
+`ellinden` and `enroute`, then copy the metadata store, the node disk, and the
 bucket prefix at that same stopped point, and keep the three together. This
 sequence follows from the rule in the backup guide that both parts must match;
 it has not been tested with a bucket.

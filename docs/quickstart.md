@@ -1,11 +1,11 @@
 # Local container quickstart
 
-This pre-alpha demo runs Cambium and the pinned patched Enroute on your own
+This pre-alpha demo runs Ellinden and the pinned patched Enroute on your own
 machine. It binds the API to `127.0.0.1:8080` and Git to `127.0.0.1:8083`.
 Docker Engine 28+, Docker Compose v2, Python 3.11+, and Git 2.50+ are required.
 
 The walkthrough takes about five minutes **after the local images are built**.
-There are no published Cambium images yet. A first source build downloads Rust
+There are no published Ellinden images yet. A first source build downloads Rust
 and compiles both services; budget additional time and disk space for that step.
 
 ## Build once and start
@@ -28,7 +28,7 @@ The one-shot initializer creates private keys and SQLite metadata. Repeating
 `up` preserves them, and an interrupted first initialization can be retried.
 The images run as UID 10001 with a read-only root filesystem.
 Metadata, Enroute storage, and the shared hook key use separate named volumes.
-Enroute can read only the hook signing key, not Cambium's database or response key.
+Enroute can read only the hook signing key, not Ellinden's database or response key.
 
 Only the two authenticated public listeners have host port mappings. Backend gRPC
 and signed hooks stay on a dedicated Docker bridge, and Enroute's internal
@@ -47,11 +47,11 @@ keep it private, and do not put its token in a URL or shell argument.
 
 ```sh
 umask 077
-docker compose exec -T cambium cambium --data-dir /var/lib/cambium/state \
+docker compose exec -T ellinden ellinden --data-dir /var/lib/ellinden/state \
   --json admin bootstrap --tenant-slug demo --human-name Operator \
-  > .cambium-bootstrap.json
+  > .ellinden-bootstrap.json
 .venv-demo/bin/python examples/agent-loop.py \
-  --credential-file .cambium-bootstrap.json
+  --credential-file .ellinden-bootstrap.json
 ```
 
 Run bootstrap once per tenant. For another demonstration, rerun only the example
@@ -64,7 +64,7 @@ write token. Through the official MCP Python client it creates a commit, checks
 idempotent replay, reads the file, creates a five-second scratch branch, writes
 an experiment, waits for expiry and compaction, and confirms the discarded commit
 is absent from the new generation. It then clones the surviving commit with
-stock Git and prints a JSON result. The checkout is under `.cambium-demo/` and
+stock Git and prints a JSON result. The checkout is under `.ellinden-demo/` and
 contains `hello.txt`. It does not store the agent token in Git configuration.
 
 To connect another MCP client, use `http://127.0.0.1:8080/mcp` with an
@@ -81,12 +81,12 @@ layers as files so reclamation can be inspected. These are demonstration setting
 not the [service defaults](branch-lifecycle.md#recovery-and-timing).
 
 `get_reclamation` reports the active generation, pending expiries, stage, and
-conflict/rescue refs. A completed compaction means Cambium deleted the old backend
+conflict/rescue refs. A completed compaction means Ellinden deleted the old backend
 generation; Enroute's physical file sweep follows asynchronously. Retained refs
 and rescue refs intentionally keep the objects they reach.
 
 ```sh
-docker compose logs --tail 30 cambium enroute
+docker compose logs --tail 30 ellinden enroute
 docker compose exec -T enroute python3 -c \
   'from pathlib import Path; print("\n".join(str(p) for p in Path("/var/lib/enroute/objects/repos").rglob("*.layer")))'
 ```
@@ -97,9 +97,9 @@ after saving the example's JSON result:
 
 ```sh
 .venv-demo/bin/python examples/agent-loop.py \
-  --credential-file .cambium-bootstrap.json > /tmp/cambium-demo-result.json
-python3 scripts/verify_compose.py --credential-file .cambium-bootstrap.json \
-  --result-file /tmp/cambium-demo-result.json
+  --credential-file .ellinden-bootstrap.json > /tmp/ellinden-demo-result.json
+python3 scripts/verify_compose.py --credential-file .ellinden-bootstrap.json \
+  --result-file /tmp/ellinden-demo-result.json
 ```
 
 ## Stop and restart

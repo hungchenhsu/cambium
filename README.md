@@ -1,11 +1,10 @@
-# cambium
+# Ellinden
 
-> **Code name, pre-alpha.** The Phase 1a slice includes HTTP/MCP, signed Git authorization, durable idempotency, and ephemeral branches whose unreachable storage is reclaimed. Try the [local container quickstart](docs/quickstart.md); the first source build takes additional time. Production deployment work remains in Phase 1b.
-> The final product name will be chosen before the first published release.
+> **Pre-alpha.** The Phase 1a slice includes HTTP/MCP, signed Git authorization, durable idempotency, and ephemeral branches whose unreachable storage is reclaimed. Try the [local container quickstart](docs/quickstart.md); the first source build takes additional time. Production deployment work remains in Phase 1b.
 
 [繁體中文](README.zh-TW.md)
 
-Cambium is an open-source, agent-first layer for git repositories. Agents get an API and an MCP server to create repositories, write changes without a checkout, and use short-lived branches that clean up after themselves. Stock git keeps working. Storage is handled by pluggable open-source git storage engines, starting with [Enroute](https://github.com/enroute-sh/enroute).
+Ellinden is an open-source, agent-first layer for git repositories. Agents get an API and an MCP server to create repositories, write changes without a checkout, and use short-lived branches that clean up after themselves. Stock git keeps working. Storage is handled by pluggable open-source git storage engines, starting with [Enroute](https://github.com/enroute-sh/enroute).
 
 ## Try it locally
 
@@ -22,7 +21,7 @@ There are no published container images yet; the command builds pinned sources.
 
 Already running a forge? See how to [hand agent commits to Gitea for human review](docs/gitea-handoff.md).
 
-## Why Cambium
+## Why Ellinden
 
 AI coding agents create repositories, branches, and commits faster than git hosting was built to handle. Two kinds of open-source servers exist today, and each covers part of what agent fleets need:
 
@@ -31,7 +30,7 @@ AI coding agents create repositories, branches, and commits faster than git host
 
 Early agent-focused projects add some of the missing pieces, such as agent accounts or expiring repositories. Each is tied to a single storage design.
 
-Cambium is that application layer for agent fleets, over storage engines you can swap:
+Ellinden is that application layer for agent fleets, over storage engines you can swap:
 
 - tenant isolation
 - separate identities for humans and agents
@@ -71,14 +70,14 @@ To build and verify the workspace, see [Development](docs/development.md).
 
 ## Prior art
 
-Cambium builds on ideas from these projects:
+Ellinden builds on ideas from these projects:
 
 - Meta's [Sapling](https://github.com/facebook/sapling) and its server, [Mononoke](https://github.com/facebook/sapling/blob/main/eden/mononoke/README.md), especially the Bonsai changeset data model and derived data.
 - Google's Piper.
 - Anthropic's Scion, described in [Redesigning source control](https://www.anthropic.com/engineering/redesigning-source-control) (2026).
 - [Jujutsu](https://github.com/jj-vcs/jj), especially first-class conflicts.
 
-Cambium does not contain code from any of these projects.
+Ellinden does not contain code from any of these projects.
 
 ## License
 

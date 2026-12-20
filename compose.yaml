@@ -1,21 +1,21 @@
-name: cambium
+name: ellinden
 services:
   initialize:
-    image: cambium-local:phase1a
+    image: ellinden-local:phase1a
     build:
       context: .
-      target: cambium
+      target: ellinden
     entrypoint: ["python3", "/usr/local/bin/initialize.py"]
     volumes:
-      - metadata:/var/lib/cambium
-      - hook-key:/run/cambium-hook
+      - metadata:/var/lib/ellinden
+      - hook-key:/run/ellinden-hook
     network_mode: none
     read_only: true
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
 
   enroute:
-    image: cambium-enroute-local:0.3.0-cambium.2
+    image: ellinden-enroute-local:0.3.0-cambium.2
     build:
       context: .
       target: enroute
@@ -27,7 +27,7 @@ services:
     networks: [private]
     volumes:
       - enroute-data:/var/lib/enroute
-      - hook-key:/run/cambium-hook:ro
+      - hook-key:/run/ellinden-hook:ro
     tmpfs: [/tmp]
     read_only: true
     security_opt: ["no-new-privileges:true"]
@@ -38,11 +38,11 @@ services:
       timeout: 3s
       retries: 60
 
-  cambium:
-    image: cambium-local:phase1a
+  ellinden:
+    image: ellinden-local:phase1a
     build:
       context: .
-      target: cambium
+      target: ellinden
     depends_on:
       enroute:
         condition: service_healthy
@@ -52,7 +52,7 @@ services:
     # The server shuts down on SIGINT; Docker's default SIGTERM would wait for SIGKILL.
     stop_signal: SIGINT
     volumes:
-      - metadata:/var/lib/cambium
+      - metadata:/var/lib/ellinden
     tmpfs: [/tmp]
     read_only: true
     security_opt: ["no-new-privileges:true"]

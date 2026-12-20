@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Cambium is pre-alpha and has no releases yet. Security fixes land on `main`.
+Ellinden is pre-alpha and has no releases yet. Security fixes land on `main`.
 
 ## Reporting a vulnerability
 

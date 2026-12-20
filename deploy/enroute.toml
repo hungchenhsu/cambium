@@ -16,7 +16,7 @@ allow_private_remotes = true
 
 [hooks]
 enabled = ["authorize", "visible_refs", "pre_receive", "post_receive"]
-endpoint_url = "http://cambium:8081/api/enroute/hooks"
+endpoint_url = "http://ellinden:8081/api/enroute/hooks"
 signing_key = "${ENROUTE_HOOK_SIGNING_KEY}"
 
 # Make physical reclamation observable during the local quickstart.

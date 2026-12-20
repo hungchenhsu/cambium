@@ -1,6 +1,6 @@
 # Roadmap
 
-Cambium is built in phases ([ADR-0001](docs/adr/0001-scope-and-phases.md)). Each phase ships something usable on its own and has exit criteria. Items are checked off in the pull request that completes them.
+Ellinden is built in phases ([ADR-0001](docs/adr/0001-scope-and-phases.md)). Each phase ships something usable on its own and has exit criteria. Items are checked off in the pull request that completes them.
 
 The phases are listed in the order of work set by [ADR-0025](docs/adr/0025-order-of-work.md): Phase 1b, then Phase 3, then Phase 2. Phase numbers are kept because the ADRs refer to them. After the product rename ([ADR-0027](docs/adr/0027-product-name.md)), a pre-alpha preview is published before the move procedure is built, and a later ADR may reorder the remaining work after early feedback ([ADR-0028](docs/adr/0028-preview-before-moves.md)).
 
@@ -19,7 +19,7 @@ Decisions and scaffolding before any code.
 - [x] Storage backend interface and its conformance test suite ([ADR-0007](docs/adr/0007-storage-backend-interface.md))
 - [x] How git traffic is authorized: Enroute's hooks, no proxy ([ADR-0008](docs/adr/0008-git-traffic-authorization.md))
 - [x] Reclaiming storage from expired ephemeral branches on Enroute, which reclaims storage only when a repository is deleted ([ADR-0009](docs/adr/0009-ephemeral-branch-reclamation.md))
-- [x] Cambium's metadata store, SQLite first, then Postgres ([ADR-0010](docs/adr/0010-metadata-store.md))
+- [x] Ellinden's metadata store, SQLite first, then Postgres ([ADR-0010](docs/adr/0010-metadata-store.md))
 - [x] Tenancy and authentication model ([ADR-0011](docs/adr/0011-tenancy-and-authentication.md))
 - [x] API transport and error code registry ([ADR-0012](docs/adr/0012-api-transport-and-errors.md))
 - [x] Durable seal before final reconciliation and deletion ([ADR-0013](docs/adr/0013-sealed-generation-reclamation.md))
@@ -33,7 +33,7 @@ Decisions and scaffolding before any code.
 - [x] Cargo workspace, pinned toolchain (`rust-toolchain.toml`), crate layout ([development guide](docs/development.md))
 - [x] CI: `cargo fmt`, `cargo clippy`, `cargo test` ([workflow](.github/workflows/ci.yml))
 - [x] CI license policy: every crate declares Apache-2.0, and third-party dependencies pass the ADR-0024 allow-list ([checker](scripts/check_licenses.py))
-- [x] Path test corpus: non-UTF-8, NFC vs NFD, and case-colliding paths (ADR-0005; [corpus](crates/cambium-backend-conformance/src/paths.rs))
+- [x] Path test corpus: non-UTF-8, NFC vs NFD, and case-colliding paths (ADR-0005; [corpus](crates/ellinden-backend-conformance/src/paths.rs))
 
 The scaffolding checks can be run locally as described in the development guide.
 The CI workflow must pass on GitHub before the workspace-in-CI exit criterion is
@@ -58,37 +58,37 @@ met. The Code of Conduct contact and final product name below remain open.
 
 ## Phase 1a: A slice people can try
 
-The smallest Cambium that shows the agent layer working over Enroute.
+The smallest Ellinden that shows the agent layer working over Enroute.
 
-- [x] Single Cambium binary plus Enroute, started together with one command (container compose file), with Enroute pinned to a version tag
-- [x] Cambium implements Enroute's hooks (authentication, visibility, pre-receive, post-receive) and verifies that hook calls come from Enroute
+- [x] Single Ellinden binary plus Enroute, started together with one command (container compose file), with Enroute pinned to a version tag
+- [x] Ellinden implements Enroute's hooks (authentication, visibility, pre-receive, post-receive) and verifies that hook calls come from Enroute
 - [x] SQLite metadata store, including branch lifecycle and compaction recovery
-- [x] Tenants and scoped, short-lived tokens; tenant and identity fields (human or agent) in every record ([store tests](crates/cambium-store/tests/authorization.rs); transport isolation remains below)
+- [x] Tenants and scoped, short-lived tokens; tenant and identity fields (human or agent) in every record ([store tests](crates/ellinden-store/tests/authorization.rs); transport isolation remains below)
 - [x] API: create and delete repositories
 - [x] API: write a changeset (paths and contents) without a checkout, with an idempotency key
 - [x] API: read a file at a revision, list a tree, diff two revisions
 - [x] Ephemeral branches with a TTL and cleanup, with storage reclaimed by the method chosen in the reclamation ADR
-- [x] Stock git clone, fetch, and push through Enroute, authorized by Cambium, with a documented and tested minimum git version (Enroute requires Git 2.50 or later)
+- [x] Stock git clone, fetch, and push through Enroute, authorized by Ellinden, with a documented and tested minimum git version (Enroute requires Git 2.50 or later)
 - [x] Structured errors with stable codes for every call above
 - [x] MCP server exposing the same operations ([transport and SDK checks](docs/local-development.md#verify-the-transport-and-mcp-client))
 - [x] Cross-tenant denial tests for the API, MCP, and git traffic, plus a check that Enroute's gRPC listener is not reachable from outside ([compose verification](scripts/verify_compose.py))
-- [x] Five-minute quickstart after the initial local image build, plus an example script that drives an agent loop against Cambium ([walkthrough](docs/quickstart.md); published images remain Phase 1b)
+- [x] Five-minute quickstart after the initial local image build, plus an example script that drives an agent loop against Ellinden ([walkthrough](docs/quickstart.md); published images remain Phase 1b)
 
 **Exit criteria:**
 
-- Following only the quickstart, a new user can start Cambium, connect an agent through MCP, and have it create a repository, write and read changes, and clone them with stock git.
+- Following only the quickstart, a new user can start Ellinden, connect an agent through MCP, and have it create a repository, write and read changes, and clone them with stock git.
 - An expired ephemeral branch is cleaned up, and its storage is reclaimed by the method chosen in the reclamation ADR.
 - Requests without a valid token are rejected everywhere, including git traffic.
 - A valid token for one tenant cannot reach another tenant's repositories through the API, MCP, or git.
 
 ## Phase 1b: Production basics
 
-- [x] Postgres metadata store ([ADR-0020](docs/adr/0020-postgres-store.md)), selectable in `cambium init` ([local setup](docs/local-development.md#postgres-metadata)), with the Enroute server integration suites run against it in CI ([workflow](.github/workflows/enroute.yml))
+- [x] Postgres metadata store ([ADR-0020](docs/adr/0020-postgres-store.md)), selectable in `ellinden init` ([local setup](docs/local-development.md#postgres-metadata)), with the Enroute server integration suites run against it in CI ([workflow](.github/workflows/enroute.yml))
 - [x] Object storage configuration guide for Enroute (S3-compatible) ([guide](docs/object-storage.md), checked by hand against one S3-compatible service)
 - [x] Full error code registry, published as part of the API contract ([registry](docs/api/errors.md), [OpenAPI description](docs/api/openapi.json))
 - [x] Provenance fields on changes (agent, model, session ID) ([ADR-0018](docs/adr/0018-commit-provenance.md))
-- [x] CLI as a thin client over the API, with HTTPS, `--json` output and message catalogs for human output (`en` and `zh-TW`) ([CLI](docs/cli.md), [ADR-0019](docs/adr/0019-cli.md), [ADR-0021](docs/adr/0021-cli-tls.md), [loopback TLS test](crates/cambium-cli/tests/tls.rs))
-- [x] Cross-tenant isolation tests extended to every endpoint, run in CI ([transport test](crates/cambium-server/tests/transports.rs), [compose verification](scripts/verify_compose.py))
+- [x] CLI as a thin client over the API, with HTTPS, `--json` output and message catalogs for human output (`en` and `zh-TW`) ([CLI](docs/cli.md), [ADR-0019](docs/adr/0019-cli.md), [ADR-0021](docs/adr/0021-cli-tls.md), [loopback TLS test](crates/ellinden-cli/tests/tls.rs))
+- [x] Cross-tenant isolation tests extended to every endpoint, run in CI ([transport test](crates/ellinden-server/tests/transports.rs), [compose verification](scripts/verify_compose.py))
 - [x] Backend conformance test suite, run in CI ([suite](docs/development.md#backend-conformance-suite))
 - [x] Crash-recovery and durability tests, and a documented backup and restore procedure ([backup and restore](docs/backup.md))
 - [ ] Tested procedure for moving repositories to another backend ([ADR-0023](docs/adr/0023-backend-migration.md)), run between two Enroute instances
@@ -122,6 +122,6 @@ Policy for what lands, with humans and agents treated differently. Built before 
 - [ ] Repository event streams and webhooks
 - [ ] Second storage backend (walgit is the first candidate)
 - [ ] The move procedure from Phase 1b, run between two different backends
-- [ ] Decide, in an ADR, whether a Cambium-owned Scion-style storage engine is needed
+- [ ] Decide, in an ADR, whether an Ellinden-owned Scion-style storage engine is needed
 
 **Exit criteria:** history queries need no clone, two backends pass the conformance suite, and a repository can be moved between them by the tested procedure.

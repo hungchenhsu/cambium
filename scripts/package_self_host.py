@@ -1,4 +1,4 @@
-"""Build and smoke-test a native self-host archive from a Cambium checkout."""
+"""Build and smoke-test a native self-host archive from an Ellinden checkout."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import tomllib  # noqa: E402  (after the version check)
 
 ROOT = Path(__file__).resolve().parents[1]
 ENROUTE = ROOT / "target" / "enroute"
-BINARIES = ("cambium", "cambium-cli", "enroute")
+BINARIES = ("ellinden", "ellinden-cli", "enroute")
 FILES = (
     "LICENSE-APACHE", "vendor/enroute/LICENSE",
     "vendor/enroute/NOTICE", "vendor/enroute/manifest.toml",
@@ -36,7 +36,7 @@ def build(host: str) -> None:
     )
     subprocess.run(
         ["cargo", "build", "--locked", "--release",
-         "-p", "cambium-server", "-p", "cambium-cli", "--bins",
+         "-p", "ellinden-server", "-p", "ellinden-cli", "--bins",
          "--target", host, "--target-dir", str(ROOT / "target")],
         cwd=ROOT, check=True,
     )
@@ -106,7 +106,7 @@ def package(output: Path) -> Path:
     ).strip()
     revision = source_revision(ROOT)
     build(host)
-    name = f"cambium-{revision[:12]}-{host}"
+    name = f"ellinden-{revision[:12]}-{host}"
     output.mkdir(parents=True, exist_ok=True)
     destination = output / f"{name}.tar.gz"
     # Build beside the destination so installing the verified archive is atomic.

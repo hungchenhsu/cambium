@@ -1,21 +1,21 @@
 # Command-line client
 
-`cambium-cli` is a thin client over the [operations API](api/operations.md)
+`ellinden-cli` is a thin client over the [operations API](api/operations.md)
 ([ADR-0019](adr/0019-cli.md)). It has one command per API call and adds no
 behavior of its own.
 
 ```sh
-cargo build --release -p cambium-cli
-export CAMBIUM_TOKEN="$(python3 -c 'import json; print(json.load(open(".cambium-bootstrap.json"))["token"])')"
-target/release/cambium-cli operations
-target/release/cambium-cli call create_repository --input '{"name":"project"}' --idempotency-key create-project
-target/release/cambium-cli --json call list_repositories
+cargo build --release -p ellinden-cli
+export ELLINDEN_TOKEN="$(python3 -c 'import json; print(json.load(open(".ellinden-bootstrap.json"))["token"])')"
+target/release/ellinden-cli operations
+target/release/ellinden-cli call create_repository --input '{"name":"project"}' --idempotency-key create-project
+target/release/ellinden-cli --json call list_repositories
 ```
 
 | Option | Meaning |
 | --- | --- |
-| `--url` | HTTP or HTTPS API base URL. Defaults to `CAMBIUM_URL`, then `http://127.0.0.1:8080` |
-| `--token-file` | Read the token from a file. Otherwise `CAMBIUM_TOKEN` is used. Tokens are never accepted as arguments |
+| `--url` | HTTP or HTTPS API base URL. Defaults to `ELLINDEN_URL`, then `http://127.0.0.1:8080` |
+| `--token-file` | Read the token from a file. Otherwise `ELLINDEN_TOKEN` is used. Tokens are never accepted as arguments |
 | `--json` | Print exactly the API's JSON response body on one line, for success and failure alike |
 | `call <operation>` | `POST /v1/operations/<operation>` |
 | `--input` | A JSON object, `@path` to read a file, or `-` for standard input. Defaults to `{}` |
@@ -31,19 +31,19 @@ and replay notices go to standard error as messages from the selected Fluent cat
 The CLI selects the first nonempty value of `LC_ALL`, `LC_MESSAGES`, and
 `LANG`. It removes any codeset or modifier suffix, treats underscores as
 hyphens, and matches the entire language tag without regard to ASCII case.
-For example, `zh_TW.UTF-8` selects [Traditional Chinese (Taiwan)](../crates/cambium-cli/locales/zh-TW/cli.ftl).
-An unset or unsupported locale selects [English](../crates/cambium-cli/locales/en/cli.ftl).
+For example, `zh_TW.UTF-8` selects [Traditional Chinese (Taiwan)](../crates/ellinden-cli/locales/zh-TW/cli.ftl).
+An unset or unsupported locale selects [English](../crates/ellinden-cli/locales/en/cli.ftl).
 With `--json`, diagnostics also use English. API values and operation
 descriptions come from the server. Clap supplies command help and syntax errors.
 
 ## HTTPS and private CAs
 
-Set `CAMBIUM_URL` to an HTTPS endpoint or pass it with `--url`. The CLI verifies
+Set `ELLINDEN_URL` to an HTTPS endpoint or pass it with `--url`. The CLI verifies
 the certificate chain and the hostname in the URL. A verification failure exits
 with status 3 and leaves standard output empty.
 
 ```sh
-cambium-cli --url https://cambium.example.org --json call list_repositories
+ellinden-cli --url https://ellinden.example.org --json call list_repositories
 ```
 
 By default, rustls uses trust anchors loaded from the host. To select a private
@@ -55,7 +55,7 @@ directories without descending into subdirectories. Setting the file or
 supplying at least one directory overrides platform store discovery.
 
 ```sh
-SSL_CERT_FILE=/path/to/private-ca.pem cambium-cli --url https://cambium.example.org operations
+SSL_CERT_FILE=/path/to/private-ca.pem ellinden-cli --url https://ellinden.example.org operations
 ```
 
 Importing trust anchors does not delegate verification to the operating system.

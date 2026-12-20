@@ -14,11 +14,11 @@ From the repository root:
 ```sh
 python3 scripts/prepare_enroute.py
 (cd target/enroute && cargo build --locked --bin enroute)
-cargo build --locked -p cambium-server --bin cambium
-target/debug/cambium init
+cargo build --locked -p ellinden-server --bin ellinden
+target/debug/ellinden init
 ```
 
-Initialization creates `.cambium/` with mode 0700, its files with mode 0600, and
+Initialization creates `.ellinden/` with mode 0700, its files with mode 0600, and
 an empty SQLite store. It refuses an existing directory. It generates a separate
 response-encryption key and an Ed25519 hook signing key; neither is committed.
 Keep the response key with the deployment's secret backups, separate from database
@@ -32,21 +32,21 @@ create an empty database and pass its URL in an environment variable. A
 command-line argument would show the password to other local users:
 
 ```sh
-CAMBIUM_POSTGRES_URL='postgres://cambium:PASSWORD@127.0.0.1:5432/cambium' \
-  target/debug/cambium init --metadata-store postgres
+ELLINDEN_POSTGRES_URL='postgres://ellinden:PASSWORD@127.0.0.1:5432/ellinden' \
+  target/debug/ellinden init --metadata-store postgres
 ```
 
-Initialization writes the URL to `.cambium/postgres-url` (mode 0600), sets
-`[metadata] store = "postgres"` in `cambium.toml`, and creates the schema. It
-refuses a database that already holds Cambium metadata, because new keys could
+Initialization writes the URL to `.ellinden/postgres-url` (mode 0600), sets
+`[metadata] store = "postgres"` in `ellinden.toml`, and creates the schema. It
+refuses a database that already holds Ellinden metadata, because new keys could
 not read what an earlier deployment encrypted. If initialization fails, it
 removes the directory it created; if it failed after creating the schema, also
 drop and recreate the database before retrying. Later commands refuse a
-database without Cambium metadata, so a wrong URL never starts an empty
+database without Ellinden metadata, so a wrong URL never starts an empty
 deployment. The store requires PostgreSQL 10 or later.
 
-One process at a time may write to the database. While `cambium serve` runs,
-the host `admin` commands are refused with "Another Cambium server owns this
+One process at a time may write to the database. While `ellinden serve` runs,
+the host `admin` commands are refused with "Another Ellinden server owns this
 database"; stop the service to run them. The API's `revoke_token` and
 `disable_identity` operations remain available while it serves.
 
@@ -68,8 +68,8 @@ environment variables; the private signing key is not an argument or repository
 file:
 
 ```sh
-CAMBIUM_DATA_DIR="$PWD/.cambium" \
-ENROUTE_HOOK_SIGNING_KEY="$(cat .cambium/hook-signing.pem)" \
+ELLINDEN_DATA_DIR="$PWD/.ellinden" \
+ENROUTE_HOOK_SIGNING_KEY="$(cat .ellinden/hook-signing.pem)" \
   target/enroute/target/debug/enroute \
   --config "file://$PWD/examples/enroute-local.toml" serve
 ```
@@ -77,10 +77,10 @@ ENROUTE_HOOK_SIGNING_KEY="$(cat .cambium/hook-signing.pem)" \
 In another terminal:
 
 ```sh
-target/debug/cambium serve
+target/debug/ellinden serve
 ```
 
-The service loads `.cambium/cambium.toml`. It takes an exclusive process lock
+The service loads `.ellinden/ellinden.toml`. It takes an exclusive process lock
 before recovering interrupted repository operations or idempotency reservations.
 Only one service process may open the same deployment. With SQLite, host
 administration can run while it serves requests; token revocation is checked
@@ -90,7 +90,7 @@ on every new request. With Postgres, stop the service first (see above).
 | --- | --- | --- |
 | JSON API and MCP | `127.0.0.1:8080` | Authenticated clients |
 | Signed hooks | `127.0.0.1:8081` | Enroute only |
-| Backend gRPC | `127.0.0.1:8082` | Cambium only |
+| Backend gRPC | `127.0.0.1:8082` | Ellinden only |
 | Git HTTP | `127.0.0.1:8083` | Authenticated Git clients |
 | Enroute internal | `127.0.0.1:8084` | Enroute only |
 
@@ -128,7 +128,7 @@ hook_public_keys = ["east-hook-public.pem"]
   top-level fields fails to load.
 - Startup fails while an existing repository has a generation on an
   instance that the configuration omits, or when an instance answers but fails
-  its checks, for example by lacking a capability Cambium needs.
+  its checks, for example by lacking a capability Ellinden needs.
 - An instance that cannot be reached, or does not answer its checks within 30
   seconds, does not stop the server. Startup logs a `WARNING` naming it, the
   server retries its checks every 5 seconds, and the warning repeats every 5
@@ -152,11 +152,11 @@ an expiring `tenant:admin` token. Save its single output privately:
 
 ```sh
 umask 077
-target/debug/cambium --json admin bootstrap \
-  --tenant-slug demo --human-name Operator > .cambium/bootstrap.json
-export CAMBIUM_TOKEN="$(python3 -c 'import json; print(json.load(open(".cambium/bootstrap.json"))["token"])')"
+target/debug/ellinden --json admin bootstrap \
+  --tenant-slug demo --human-name Operator > .ellinden/bootstrap.json
+export ELLINDEN_TOKEN="$(python3 -c 'import json; print(json.load(open(".ellinden/bootstrap.json"))["token"])')"
 curl --fail-with-body http://127.0.0.1:8080/v1/operations/create_repository \
-  -H "Authorization: Bearer $CAMBIUM_TOKEN" \
+  -H "Authorization: Bearer $ELLINDEN_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"name":"example","idempotency_key":"example-create-1"}'
 ```
@@ -179,7 +179,7 @@ equivalent for tenant creation or human credential recovery.
 
 ```sh
 ENROUTE_BIN="$PWD/target/enroute/target/debug/enroute" \
-  cargo test --locked -p cambium-server --test transports -- --ignored
+  cargo test --locked -p ellinden-server --test transports -- --ignored
 ```
 
 The test starts separate disposable servers and checks API/MCP errors and replay,
@@ -190,11 +190,11 @@ It does not modify the deployment above.
 To include an independent official Python MCP client:
 
 ```sh
-python3 -m venv /tmp/cambium-mcp-client
-/tmp/cambium-mcp-client/bin/python -m pip install 'mcp==2.3.0'
-MCP_CLIENT_PYTHON=/tmp/cambium-mcp-client/bin/python \
+python3 -m venv /tmp/ellinden-mcp-client
+/tmp/ellinden-mcp-client/bin/python -m pip install 'mcp==2.3.0'
+MCP_CLIENT_PYTHON=/tmp/ellinden-mcp-client/bin/python \
 ENROUTE_BIN="$PWD/target/enroute/target/debug/enroute" \
-  cargo test --locked -p cambium-server --test transports -- --ignored --nocapture
+  cargo test --locked -p ellinden-server --test transports -- --ignored --nocapture
 ```
 
 The SDK check negotiates MCP, lists tool schemas, creates a repository, writes and

@@ -1,6 +1,6 @@
 """Back up or restore the local compose deployment's state volumes.
 
-Cambium's metadata and Enroute's storage must be backed up together, because
+Ellinden's metadata and Enroute's storage must be backed up together, because
 the metadata store maps names to backend repository IDs (ADR-0010). This script
 takes a cold backup: it stops both services, archives each volume through the
 deployment's own images and mount points, and starts the services again.
@@ -34,11 +34,11 @@ FORMAT = 1
 # volume's mount point in that service, and entries a complete archive holds.
 VOLUMES = (
     (
-        "metadata", "cambium", "/var/lib/cambium",
+        "metadata", "ellinden", "/var/lib/ellinden",
         (
             "state/metadata.sqlite", "state/responses.key",
             "state/hook-signing.pem", "state/hook-public.pem",
-            "state/cambium.toml",
+            "state/ellinden.toml",
         ),
     ),
     ("enroute-data", "enroute", "/var/lib/enroute", ("node",)),
@@ -46,7 +46,7 @@ VOLUMES = (
 # Written into the metadata volume before extraction and removed only after
 # every archive is in place. deploy/initialize.py refuses to start while it
 # exists, so a failed restore cannot be started by accident.
-INCOMPLETE = "/var/lib/cambium/.restore-incomplete"
+INCOMPLETE = "/var/lib/ellinden/.restore-incomplete"
 
 
 def compose(*args: str, stdin=None, stdout=None) -> None:
@@ -99,7 +99,7 @@ def check_archive(path: Path, required: tuple[str, ...]) -> None:
 
 def backup(directory: Path, restart: bool) -> None:
     # Without both services' containers, `run` would back up fresh empty volumes.
-    for service in ("cambium", "enroute"):
+    for service in ("ellinden", "enroute"):
         if not containers(service):
             raise SystemExit(
                 f"No {service} container exists in this compose project; nothing to back up"
@@ -108,7 +108,7 @@ def backup(directory: Path, restart: bool) -> None:
     if any(directory.iterdir()):
         raise SystemExit(f"{directory} is not empty; choose a new directory")
     directory.chmod(0o700)
-    compose("stop", "cambium", "enroute")
+    compose("stop", "ellinden", "enroute")
     try:
         archives = {}
         for name, service, mount, required in VOLUMES:
@@ -163,11 +163,11 @@ def restore(directory: Path) -> None:
                     f"The {name} volume is not empty; remove the deployment first"
                 ) from None
             raise
-    in_volume("cambium", "python3", "-c", f"open({INCOMPLETE!r}, 'x').close()")
+    in_volume("ellinden", "python3", "-c", f"open({INCOMPLETE!r}, 'x').close()")
     for name, service, mount, _ in VOLUMES:
         with (directory / f"{name}.tar").open("rb") as source:
             in_volume(service, "tar", "-C", mount, "-xpf", "-", stdin=source)
-    in_volume("cambium", "python3", "-c", f"import os; os.remove({INCOMPLETE!r})")
+    in_volume("ellinden", "python3", "-c", f"import os; os.remove({INCOMPLETE!r})")
     compose("up", "-d", "--wait")
     print(json.dumps({"restored": str(directory)}, sort_keys=True))
 

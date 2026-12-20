@@ -2,7 +2,7 @@
 
 The `/v1` API and MCP tools share this registry. Machine output is English and
 does not depend on locale. The canonical definitions are in
-[`cambium-protocol`](../../crates/cambium-protocol/src/errors.rs); a test checks
+[`ellinden-protocol`](../../crates/ellinden-protocol/src/errors.rs); a test checks
 the table against the enum. See [ADR-0012](../adr/0012-api-transport-and-errors.md)
 for transport and retry semantics.
 
@@ -48,7 +48,7 @@ codes, and clients ignore warning codes they do not know.
 `groups` is an array of path groups. Each group lists two or more stored paths
 that differ only by Unicode normalization or case and may therefore collide on a
 client's filesystem; each path is an object with exactly one of `path` or
-`path_b64`. Cambium preserves every byte path. Changeset responses also carry
+`path_b64`. Ellinden preserves every byte path. Changeset responses also carry
 `path_collision_check_complete`; `false` means scanning was incomplete.
 
 ## Machine-readable contract
@@ -56,9 +56,9 @@ client's filesystem; each path is an object with exactly one of `path` or
 [`openapi.json`](openapi.json) is an OpenAPI 3.1 description of every
 `/v1/operations/{name}` request, generated from the same request schemas that
 MCP `tools/list` publishes. Its `ErrorResponse` schema gives the exact `details`
-shape for each code, and `x-cambium-error-codes` and `x-cambium-warning-codes`
+shape for each code, and `x-ellinden-error-codes` and `x-ellinden-warning-codes`
 repeat these tables. A test fails when the published file differs from the
 code; regenerate it with
-`CAMBIUM_UPDATE_OPENAPI=1 cargo test -p cambium-server --lib openapi`.
+`ELLINDEN_UPDATE_OPENAPI=1 cargo test -p ellinden-server --lib openapi`.
 Success bodies are described in [operations](operations.md); they are not yet
 typed in the OpenAPI document.

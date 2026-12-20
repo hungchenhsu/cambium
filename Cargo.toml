@@ -10,12 +10,12 @@ repository = "https://github.com/hungchenhsu/cambium"
 publish = false
 
 [workspace.dependencies]
-cambium-protocol = { path = "crates/cambium-protocol" }
-cambium-backend = { path = "crates/cambium-backend" }
-cambium-backend-conformance = { path = "crates/cambium-backend-conformance" }
-cambium-backend-enroute = { path = "crates/cambium-backend-enroute" }
-cambium-store = { path = "crates/cambium-store" }
-cambium-cli = { path = "crates/cambium-cli" }
+ellinden-protocol = { path = "crates/ellinden-protocol" }
+ellinden-backend = { path = "crates/ellinden-backend" }
+ellinden-backend-conformance = { path = "crates/ellinden-backend-conformance" }
+ellinden-backend-enroute = { path = "crates/ellinden-backend-enroute" }
+ellinden-store = { path = "crates/ellinden-store" }
+ellinden-cli = { path = "crates/ellinden-cli" }
 tempfile = "3.27.0"
 async-trait = "0.1"
 base64 = "0.22"

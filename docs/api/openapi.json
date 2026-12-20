@@ -2572,7 +2572,7 @@
     },
     "securitySchemes": {
       "bearer": {
-        "description": "Opaque, short-lived Cambium token (ADR-0011).",
+        "description": "Opaque, short-lived Ellinden token (ADR-0011).",
         "scheme": "bearer",
         "type": "http"
       }
@@ -2580,7 +2580,7 @@
   },
   "info": {
     "description": "JSON operations over HTTPS (ADR-0012). Every request is authenticated with a Bearer token that selects the tenant. Unknown request fields fail with invalid_request. In responses, absent values are omitted, never null. Clients must ignore unknown response fields. Machine output is English and never depends on locale.",
-    "title": "Cambium API",
+    "title": "Ellinden API",
     "version": "v1"
   },
   "openapi": "3.1.0",
@@ -4101,7 +4101,7 @@
       "url": "http://127.0.0.1:8080"
     }
   ],
-  "x-cambium-error-codes": [
+  "x-ellinden-error-codes": [
     {
       "code": "unauthenticated",
       "details": "empty object",
@@ -4208,7 +4208,7 @@
       "status": 500
     }
   ],
-  "x-cambium-warning-codes": [
+  "x-ellinden-warning-codes": [
     {
       "code": "path_collision",
       "details": "groups",

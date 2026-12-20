@@ -12,7 +12,7 @@ This file is a thin adapter. The canonical entry point is `CLAUDE.md` at the rep
   - data loss or corruption
   - a git hash that changes when a repository moves between storage backends
   - one tenant able to read or write another tenant's data
-  - any path that lets a request reach a storage backend without Cambium's authorization
+  - any path that lets a request reach a storage backend without Ellinden's authorization
   - an expired ephemeral branch whose data is not cleaned up
   - weakened authentication or authorization
   - an agent approval counted as a human approval

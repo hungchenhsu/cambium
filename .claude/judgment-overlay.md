@@ -1,6 +1,6 @@
-# Judgment Overlay: cambium (last updated 2026-10-23)
+# Judgment Overlay: ellinden (last updated 2026-10-23)
 
-Generic rules live in each agent's own global configuration. This file holds only cambium-specific judgment: caution domains, verification commands, permissions, and where lessons go.
+Generic rules live in each agent's own global configuration. This file holds only ellinden-specific judgment: caution domains, verification commands, permissions, and where lessons go.
 
 ## 1. Caution domains
 

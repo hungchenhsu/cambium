@@ -49,18 +49,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y postgresql
           sudo systemctl start postgresql.service
-          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE cambium LOGIN CREATEDB PASSWORD 'cambium-ci'"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE ellinden LOGIN CREATEDB PASSWORD 'ellinden-ci'"
           psql --version
       - name: Run the store suite against Postgres
         env:
-          CAMBIUM_TEST_POSTGRES_URL: postgres://cambium:cambium-ci@127.0.0.1:5432/postgres
-          CAMBIUM_TEST_REQUIRE_POSTGRES: "1"
-        run: cargo test --locked -p cambium-store
+          ELLINDEN_TEST_POSTGRES_URL: postgres://ellinden:ellinden-ci@127.0.0.1:5432/postgres
+          ELLINDEN_TEST_REQUIRE_POSTGRES: "1"
+        run: cargo test --locked -p ellinden-store
       - name: Run the server deployment tests against Postgres
         env:
-          CAMBIUM_TEST_POSTGRES_URL: postgres://cambium:cambium-ci@127.0.0.1:5432/postgres
-          CAMBIUM_TEST_REQUIRE_POSTGRES: "1"
-        run: cargo test --locked -p cambium-server --test deployment
+          ELLINDEN_TEST_POSTGRES_URL: postgres://ellinden:ellinden-ci@127.0.0.1:5432/postgres
+          ELLINDEN_TEST_REQUIRE_POSTGRES: "1"
+        run: cargo test --locked -p ellinden-server --test deployment
 
   licenses:
     name: License policy

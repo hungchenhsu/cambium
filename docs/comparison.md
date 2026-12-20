@@ -2,7 +2,7 @@
 
 As of 2026-10-18, based on each project's public documentation. Corrections are welcome: open an issue with a link to the source.
 
-This page explains the gap Cambium targets. It is not a ranking. Several of these projects are good choices for what they were built to do, and Enroute is Cambium's first storage backend.
+This page explains the gap Ellinden targets. It is not a ranking. Several of these projects are good choices for what they were built to do, and Enroute is Ellinden's first storage backend.
 
 ## Open-source servers
 
@@ -26,17 +26,17 @@ This page explains the gap Cambium targets. It is not a ranking. Several of thes
 - **Announced:** Entire has said it will open-source its git backend ([announcement](https://entire.io/news/entire-launches-distributed-git-network-for-the-agent-era)). East River Source Control (ERSC) is in private beta.
 - **Internal:** Anthropic's Scion is not offered outside Anthropic ([post](https://www.anthropic.com/engineering/redesigning-source-control)).
 
-## What Cambium adds
+## What Ellinden adds
 
-Each project above covers some of these pieces. Cambium's aim is to combine them into one lifecycle for agent fleets, over storage engines that can be swapped.
+Each project above covers some of these pieces. Ellinden's aim is to combine them into one lifecycle for agent fleets, over storage engines that can be swapped.
 
 | Capability | Where it lives |
 | --- | --- |
-| Authentication, tenant isolation, scoped short-lived tokens | Cambium, Phase 1a |
-| Human and agent identity fields | Cambium, Phase 1a (enforced in Phase 3) |
-| Provenance | Cambium, Phase 1b |
-| Ephemeral branches with a TTL, cleanup, and storage reclamation | Cambium, Phase 1a |
-| Agent API and MCP server, idempotent writes, structured errors | Cambium, Phase 1a |
-| Server-side log, path history, blame, and search | Cambium's derived-data index, Phase 2 |
-| Review and merge policy | Cambium, Phase 3 |
+| Authentication, tenant isolation, scoped short-lived tokens | Ellinden, Phase 1a |
+| Human and agent identity fields | Ellinden, Phase 1a (enforced in Phase 3) |
+| Provenance | Ellinden, Phase 1b |
+| Ephemeral branches with a TTL, cleanup, and storage reclamation | Ellinden, Phase 1a |
+| Agent API and MCP server, idempotent writes, structured errors | Ellinden, Phase 1a |
+| Server-side log, path history, blame, and search | Ellinden's derived-data index, Phase 2 |
+| Review and merge policy | Ellinden, Phase 3 |
 | Git protocol, object storage, durability | The storage backend (Enroute first) |

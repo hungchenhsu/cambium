@@ -1,6 +1,6 @@
 # Backup and restore
 
-Cambium's state has two parts that must be backed up **together**: the metadata
+Ellinden's state has two parts that must be backed up **together**: the metadata
 store and the storage backend. The metadata store maps tenant and repository
 names to backend repository IDs and generations ([ADR-0010](adr/0010-metadata-store.md)),
 and also holds the deployment keys. A backup of one part without the other
@@ -20,7 +20,7 @@ and `postgres-url` file.
 
 | Volume | Contents |
 | --- | --- |
-| `metadata` | SQLite metadata store (including its WAL), `responses.key`, the hook signing key pair, and `cambium.toml` |
+| `metadata` | SQLite metadata store (including its WAL), `responses.key`, the hook signing key pair, and `ellinden.toml` |
 | `enroute-data` | Enroute's node state and object storage |
 
 The `hook-key` volume is not archived. Initialization republishes it from the
@@ -32,11 +32,11 @@ keys. Store them encrypted, with access limited like the deployment itself.
 ## Back up
 
 ```sh
-python3 scripts/compose_backup.py backup ~/cambium-backups/2026-11-10
+python3 scripts/compose_backup.py backup ~/ellinden-backups/2026-11-10
 ```
 
 The script refuses to run unless both services' containers exist, so it never
-archives fresh empty volumes by mistake. It stops `cambium` and `enroute` and
+archives fresh empty volumes by mistake. It stops `ellinden` and `enroute` and
 streams each volume as a tar archive from a one-off container that uses the
 deployment's own image and mount points. It checks that each archive holds a
 complete state (the metadata database and keys, and Enroute's node state),
@@ -44,7 +44,7 @@ writes `manifest.json` with each archive's SHA-256, and starts the services
 again, also when the backup fails. Add `--no-restart` to leave them stopped.
 The target directory must be new or empty.
 
-`cambium` stops on SIGINT. Enroute receives Docker's default stop signal and is
+`ellinden` stops on SIGINT. Enroute receives Docker's default stop signal and is
 killed if it does not exit in time. Either way both services have stopped
 before archiving begins, so the two archives describe the same moment.
 
@@ -56,7 +56,7 @@ erases its current data:
 
 ```sh
 docker compose down --volumes
-python3 scripts/compose_backup.py restore ~/cambium-backups/2026-11-10
+python3 scripts/compose_backup.py restore ~/ellinden-backups/2026-11-10
 ```
 
 The script checks the archives against the manifest and for a complete state,
@@ -77,13 +77,13 @@ Revoke or disable affected identities again right after restoring.
 ## Crash recovery
 
 The metadata store runs SQLite in WAL mode with `synchronous = FULL`. On restart,
-Cambium marks interrupted operations retryable; a retry with the same
+Ellinden marks interrupted operations retryable; a retry with the same
 idempotency key returns the stored result, or `ref_conflict` when the commit
 landed but its result was never recorded ([ADR-0012](adr/0012-api-transport-and-errors.md)).
 Interrupted repository creation, deletion, and compaction resume at startup
 ([branch lifecycle](branch-lifecycle.md)).
 
-Cambium does not itself guarantee the backend's durability. The tests below kill
+Ellinden does not itself guarantee the backend's durability. The tests below kill
 both processes after acknowledged writes and require every write to be present
 after restart. They are evidence for the pinned versions, not a guarantee for
 other storage configurations.
@@ -99,7 +99,7 @@ then:
    into fresh volumes, and repeats the same checks with the credential and
    repository created before the backup.
 
-The [durability test](../crates/cambium-server/tests/durability.rs) runs in the
+The [durability test](../crates/ellinden-server/tests/durability.rs) runs in the
 [patch workflow](../.github/workflows/enroute.yml) against the pinned Enroute,
 with every layer in the object bucket. It kills Enroute with `SIGKILL` after
 acknowledged writes and restarts it on the same directory. It then copies the

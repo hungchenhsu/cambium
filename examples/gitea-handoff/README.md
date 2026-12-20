@@ -1,8 +1,8 @@
 # Hand agent work to Gitea for review
 
-Run from the Cambium repository root on a trusted local machine with a local
+Run from the Ellinden repository root on a trusted local machine with a local
 Docker Engine 28+, Compose v2 or later, Git 2.50+ and Python 3.11+. The walkthrough
-ends with a Gitea PR that holds two commits and their Cambium
+ends with a Gitea PR that holds two commits and their Ellinden
 provenance. The repositories contain synthetic text. The Gitea repository is
 public on this loopback-only instance so a reviewer can open the diff without
 the operator's credentials.
@@ -30,7 +30,7 @@ queue. The script now polls the repository until that flag clears, for up to
 
 No CI workflow covers the demo. CI runs only the offline unit tests in
 [`scripts/tests/test_gitea_handoff.py`](../../scripts/tests/test_gitea_handoff.py),
-with the Docker, Gitea and Cambium endpoints mocked. Run the walkthrough again
+with the Docker, Gitea and Ellinden endpoints mocked. Run the walkthrough again
 after changing the Gitea version or the handoff script.
 
 ## 1. Start the local services
@@ -44,17 +44,17 @@ python3 -m venv .venv-demo
 The first run needs the base source build and the rootless Gitea image.
 The [overlay](compose.gitea.yaml) adds Gitea with SQLite on its own Docker
 bridge. Only its HTTP port, `127.0.0.1:3000`, is published. Registration and
-SSH are disabled. Cambium keeps the [quickstart](../../docs/quickstart.md)
+SSH are disabled. Ellinden keeps the [quickstart](../../docs/quickstart.md)
 addresses and accelerated expiry/compaction settings.
 
 ## 2. Initialize credentials
 
-Reuse a valid mode-0600 `.cambium-bootstrap.json` if one exists. Otherwise
+Reuse a valid mode-0600 `.ellinden-bootstrap.json` if one exists. Otherwise
 bootstrap the tenant once. The subshell refuses to overwrite an existing file.
 
 ```sh
-(umask 077; set -C; docker compose exec -T cambium cambium --data-dir /var/lib/cambium/state \
-  --json admin bootstrap --tenant-slug demo --human-name Operator > .cambium-bootstrap.json)
+(umask 077; set -C; docker compose exec -T ellinden ellinden --data-dir /var/lib/ellinden/state \
+  --json admin bootstrap --tenant-slug demo --human-name Operator > .ellinden-bootstrap.json)
 ```
 
 The human token needs more than five minutes of remaining lifetime to delegate
@@ -82,7 +82,7 @@ Issuing a new token leaves any previously issued token valid until revoked.
 .venv-demo/bin/python examples/gitea-handoff/handoff.py run
 ```
 
-1. The Cambium operator calls `create_repository`, `create_identity` and
+1. The Ellinden operator calls `create_repository`, `create_identity` and
    `mint_token` for a new agent with `repo:write` on that repository for 300
    seconds. Every run picks a new repository name.
 2. The agent seeds `main` with `write_changeset`, calls
@@ -123,11 +123,11 @@ as `demo-reviewer`, change the generated password when prompted, then open the
 PR and submit a review comment. No admin credential is shared with the reviewer.
 
 ```sh
-(umask 077; set -C; mkdir -p .cambium-demo && \
+(umask 077; set -C; mkdir -p .ellinden-demo && \
   docker compose -f compose.yaml -f examples/gitea-handoff/compose.gitea.yaml exec -T gitea \
   gitea --config /etc/gitea/app.ini admin user create --username demo-reviewer \
   --email reviewer@example.invalid --random-password --must-change-password=true \
-  > .cambium-demo/gitea-reviewer-login.txt)
+  > .ellinden-demo/gitea-reviewer-login.txt)
 ```
 
 A rerun creates a new pair of repositories and a new PR,

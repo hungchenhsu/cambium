@@ -1,8 +1,8 @@
 [bucket]
-uri = "file://${CAMBIUM_DATA_DIR}/enroute-objects"
+uri = "file://${ELLINDEN_DATA_DIR}/enroute-objects"
 
 [node]
-data_dir = "${CAMBIUM_DATA_DIR}/enroute-node"
+data_dir = "${ELLINDEN_DATA_DIR}/enroute-node"
 internal_listen = "127.0.0.1:8084"
 cpu_threads = 2
 
