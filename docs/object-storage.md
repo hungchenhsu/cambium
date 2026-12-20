@@ -185,7 +185,8 @@ it has not been tested with a bucket.
 
 ## What was tested
 
-On 2026-12-11, with the pinned Enroute `0.3.0-cambium.2`, one node, and
+On 2026-12-11, with the pinned Enroute `0.3.0-cambium.2` (the same code as
+`0.3.0-ellinden.2` under its code-name label), one node, and
 SeaweedFS 4.57 as the S3-compatible service with an enforced access key. The
 native processes reached it on loopback, and the compose deployment through
 `host.docker.internal` on Docker Desktop for macOS, both over plain HTTP with

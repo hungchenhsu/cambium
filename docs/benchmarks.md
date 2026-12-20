@@ -76,7 +76,8 @@ are medians in milliseconds for the same run on an Apple
 M2 Max (12 logical CPUs, 32 GiB RAM), local disk, Darwin 25.6.0 arm64, Apple Git
 2.54.0. Ellinden and Enroute used release builds. The measurement finished on
 2026-12-11T02:01:48 UTC at Ellinden commit `634a7a361508`,
-with pinned Enroute `0.3.0-cambium.2`, nine measured runs per server and one
+with pinned Enroute `0.3.0-cambium.2` (the same code as `0.3.0-ellinden.2`
+under its code-name label), nine measured runs per server and one
 warmup per server. Background activity and filesystem caches were uncontrolled.
 
 | Server | Branch (ms) | Write (ms) | Clone (ms) |

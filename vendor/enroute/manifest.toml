@@ -1,7 +1,7 @@
 upstream_url = "https://github.com/enroute-sh/enroute.git"
 upstream_commit = "bc0dc6efce9cbbce9a5368e594a9b28f18a12d40"
-version = "0.3.0-cambium.2"
-patch_sha256 = "b83bbc67ce3081f80978386d4fe960c5e237c2bba4e36caca244af5a70ab226f"
+version = "0.3.0-ellinden.2"
+patch_sha256 = "5985288d487f4fa42f15c6211e69246b6905aefc94e96625d80037efaf778f1d"
 
 [copied_sources."signature.rs"]
 source = "crates/api/signature/src/lib.rs"
@@ -17,11 +17,11 @@ sha256 = "cb203b057ba72fe0f034aa88c406e89b026519884fad068ba3c43d9743034aa2"
 
 [copied_sources."proto/enroute/api/v1alpha1/ref.proto"]
 source = "proto/enroute/api/v1alpha1/ref.proto"
-sha256 = "b477c3d261840ac4e0a6edbdbe5d3e6d1adbd13ef68f3a9c83e70343efd3a2c9"
+sha256 = "f5c9378d0a96b7559d16892f4c71192badea25baaefaeec6dca3b87c5cec53d1"
 
 [copied_sources."proto/enroute/api/v1alpha1/repository.proto"]
 source = "proto/enroute/api/v1alpha1/repository.proto"
-sha256 = "67faf8953b8c96d7b939953ee39a4c1ba7448981972cf27f2a141132a1af56c8"
+sha256 = "860c687ef9e90fdd04b6915c37e25838a8d26ffc7a28e6532aa4c4ddd76c181d"
 
 [copied_sources."proto/enroute/api/v1alpha1/sync.proto"]
 source = "proto/enroute/api/v1alpha1/sync.proto"
