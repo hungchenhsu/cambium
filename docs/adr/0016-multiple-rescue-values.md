@@ -1,6 +1,6 @@
 # ADR-0016: Preserve every conflicting late value
 
-- **Status:** Accepted; amends ADR-0009's rescue ref naming
+- **Status:** Accepted; amends ADR-0009's rescue ref naming; code-name identifiers are renamed by [ADR-0027](0027-product-name.md)
 - **Date:** 2026-10-23
 
 ## Context

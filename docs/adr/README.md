@@ -2,6 +2,8 @@
 
 Each ADR records one decision: its context, the decision itself, and its consequences. An accepted ADR is not rewritten. To change a decision, add a new ADR that supersedes it and update the status of the old one.
 
+When a file moves, links to it in accepted ADRs may be updated so that they resolve; nothing else in them changes. ADRs before [0027](0027-product-name.md) use the code name `cambium`; read their names through ADR-0027's table.
+
 | ADR | Title | Status |
 | --- | --- | --- |
 | [0001](0001-scope-and-phases.md) | Scope, phases, and deployment models | Accepted |
@@ -30,5 +32,7 @@ Each ADR records one decision: its context, the decision itself, and its consequ
 | [0024](0024-apache-only-licensing.md) | One license, Apache-2.0 | Accepted; supersedes 0003 |
 | [0025](0025-order-of-work.md) | Build merge policy before history | Accepted; amends 0001 |
 | [0026](0026-backend-migration-implementation.md) | Implement repository moves between backend instances | Accepted; amends 0007, 0008, 0009, 0011, 0012, 0013, and 0015 |
+| [0027](0027-product-name.md) | The product name is Ellinden | Accepted; renames identifiers fixed in earlier ADRs |
+| [0028](0028-preview-before-moves.md) | Publish a preview before the move procedure | Accepted; amends 0025 |
 
 New ADRs use the next number and the sections Status, Date, Context, Decision, and Consequences.

@@ -1,6 +1,6 @@
 # ADR-0023: Preserve Git object identity when moving a repository
 
-- **Status:** Accepted
+- **Status:** Accepted; code-name identifiers are renamed by [ADR-0027](0027-product-name.md)
 - **Date:** 2026-11-20 (revised and accepted 2026-12-11)
 
 ## Context

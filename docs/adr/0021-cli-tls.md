@@ -1,6 +1,6 @@
 # ADR-0021: TLS for the CLI
 
-- **Status:** Accepted; amends the CLI transport in [ADR-0019](0019-cli.md)
+- **Status:** Accepted; amends the CLI transport in [ADR-0019](0019-cli.md); code-name identifiers are renamed by [ADR-0027](0027-product-name.md)
 - **Date:** 2026-11-20 (accepted 2026-12-10)
 
 ## Context
