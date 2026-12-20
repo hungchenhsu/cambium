@@ -8,7 +8,7 @@ Ellinden is pre-alpha and has no releases yet. Security fixes land on `main`.
 
 Report vulnerabilities privately through GitHub's private vulnerability reporting:
 
-<https://github.com/hungchenhsu/cambium/security/advisories/new>
+<https://github.com/hungchenhsu/ellinden/security/advisories/new>
 
 Do not open a public issue, pull request, or discussion about a vulnerability.
 
