@@ -1,6 +1,6 @@
 # ADR-0020: The first Postgres metadata store keeps one writer
 
-- **Status:** Accepted; amends ADR-0010's consequence that Postgres allows several processes
+- **Status:** Accepted; amends ADR-0010's consequence that Postgres allows several processes; code-name identifiers are renamed by [ADR-0027](0027-product-name.md)
 - **Date:** 2026-11-10
 
 ## Context

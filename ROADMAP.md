@@ -2,7 +2,7 @@
 
 Cambium is built in phases ([ADR-0001](docs/adr/0001-scope-and-phases.md)). Each phase ships something usable on its own and has exit criteria. Items are checked off in the pull request that completes them.
 
-The phases are listed in the order of work: Phase 1b, then Phase 3, then Phase 2 ([ADR-0025](docs/adr/0025-order-of-work.md)). Phase numbers are kept because the ADRs refer to them.
+The phases are listed in the order of work set by [ADR-0025](docs/adr/0025-order-of-work.md): Phase 1b, then Phase 3, then Phase 2. Phase numbers are kept because the ADRs refer to them. After the product rename ([ADR-0027](docs/adr/0027-product-name.md)), a pre-alpha preview is published before the move procedure is built, and a later ADR may reorder the remaining work after early feedback ([ADR-0028](docs/adr/0028-preview-before-moves.md)).
 
 ## Phase 0: Foundations
 
