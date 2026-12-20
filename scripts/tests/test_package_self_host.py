@@ -87,7 +87,7 @@ class BundleTests(unittest.TestCase):
             packaging.require_regular_files([root / "linked/NOTICE"])
 
     def test_members_carry_no_owner_or_time(self) -> None:
-        member = tarfile.TarInfo("cambium/bin/cambium")
+        member = tarfile.TarInfo("ellinden/bin/ellinden")
         member.uid, member.gid, member.uname, member.gname = 501, 20, "builder", "staff"
         member.mtime = 1_700_000_000
         member.mode = 0o775
@@ -95,6 +95,6 @@ class BundleTests(unittest.TestCase):
         self.assertEqual((member.uid, member.gid, member.uname, member.gname, member.mtime),
                          (0, 0, "", "", 0))
         self.assertEqual(member.mode, 0o755)
-        notice = tarfile.TarInfo("cambium/NOTICE")
+        notice = tarfile.TarInfo("ellinden/NOTICE")
         notice.mode = 0o664
         self.assertEqual(packaging.normalized(notice).mode, 0o644)

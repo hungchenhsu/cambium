@@ -1,6 +1,6 @@
-# Contributing to Cambium
+# Contributing to Ellinden
 
-Thank you for your interest in Cambium. The project is in Phase 0 ([ROADMAP.md](ROADMAP.md)): the architecture decisions and Rust workspace are in place, but no service runs yet. See [Development](docs/development.md) to build and verify the workspace. The most useful contributions right now are:
+Thank you for your interest in Ellinden. The project is in Phase 0 ([ROADMAP.md](ROADMAP.md)): the architecture decisions and Rust workspace are in place, but no service runs yet. See [Development](docs/development.md) to build and verify the workspace. The most useful contributions right now are:
 
 - feedback on the [design decisions](docs/adr/README.md)
 - reports of real agent workloads that git hosting handles badly
@@ -28,7 +28,7 @@ Thank you for your interest in Cambium. The project is in Phase 0 ([ROADMAP.md](
 
 ## Developer Certificate of Origin
 
-Cambium uses the [Developer Certificate of Origin 1.1](https://developercertificate.org/) (DCO) instead of a contributor license agreement. When you sign off a commit, you certify that you wrote it or otherwise have the right to submit it under the project's open source license.
+Ellinden uses the [Developer Certificate of Origin 1.1](https://developercertificate.org/) (DCO) instead of a contributor license agreement. When you sign off a commit, you certify that you wrote it or otherwise have the right to submit it under the project's open source license.
 
 Sign off with `git commit -s`. It appends a line like this to the commit message:
 
@@ -46,7 +46,7 @@ As project policy, do not submit code copied from copyleft projects (GPL, LGPL, 
 
 ## AI-assisted contributions
 
-Cambium is built for coding agents, and contributions written with them are welcome. The usual rules apply:
+Ellinden is built for coding agents, and contributions written with them are welcome. The usual rules apply:
 
 - You, the person submitting, sign off the DCO and are responsible for the change.
 - Verify the change before you submit it. Run the tests and include the output, and do not claim results you did not observe.

@@ -13,7 +13,7 @@ exposes raw objects, direct refs and the default branch. It does not expose
 arbitrary symbolic refs beyond HEAD. An unsupported object format or ref
 representation must stop migration before cutover.
 
-Cambium currently holds one backend in its [service](../../crates/cambium-server/src/service.rs).
+Cambium currently holds one backend in its [service](../../crates/ellinden-server/src/service.rs).
 There is no per-repository backend switch in the running server. Only the Git
 transfer and verification below have been exercised; the control-plane steps
 are not implemented.
@@ -290,7 +290,7 @@ which used `fsck --strict` as a gate and read the user's Git configuration.
 The revised script has run only on local bare repositories: it passes a
 correct transfer, including a commit with a malformed time zone, and fails
 when the destination holds an extra ref.
-The [test server fixture](../../crates/cambium-server/tests/common/mod.rs)
+The [test server fixture](../../crates/ellinden-server/tests/common/mod.rs)
 and [pinned Enroute sources](../../vendor/enroute/README.md) define the
 disposable server configuration.
 

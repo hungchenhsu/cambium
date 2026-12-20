@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare or verify the exact Enroute source and Cambium patch."""
+"""Prepare or verify the exact Enroute source and Ellinden patch."""
 
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def main() -> None:
     patch_hash: str = manifest["patch_sha256"]
     patch_path = VENDOR / "durable-seal.patch"
     if hashlib.sha256(patch_path.read_bytes()).hexdigest() != patch_hash:
-        raise ValueError("Cambium's Enroute patch checksum does not match")
+        raise ValueError("Ellinden's Enroute patch checksum does not match")
     for name, metadata in manifest.get("copied_sources", {}).items():
         digest = hashlib.sha256((VENDOR / name).read_bytes()).hexdigest()
         if digest != metadata["sha256"]:

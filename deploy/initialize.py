@@ -7,14 +7,14 @@ import subprocess
 import tempfile
 
 
-DATA = Path("/var/lib/cambium/state")
-SHARED_KEY = Path("/run/cambium-hook/signing.pem")
+DATA = Path("/var/lib/ellinden/state")
+SHARED_KEY = Path("/run/ellinden-hook/signing.pem")
 # scripts/compose_backup.py writes this before a restore and removes it after.
-RESTORE_INCOMPLETE = Path("/var/lib/cambium/.restore-incomplete")
-CONFIG = Path("/etc/cambium.toml")
+RESTORE_INCOMPLETE = Path("/var/lib/ellinden/.restore-incomplete")
+CONFIG = Path("/etc/ellinden.toml")
 REQUIRED = (
     "responses.key", "hook-signing.pem", "hook-public.pem",
-    "cambium.toml", "metadata.sqlite",
+    "ellinden.toml", "metadata.sqlite",
 )
 
 
@@ -38,9 +38,9 @@ def initialize_state() -> None:
         if staging.exists():
             shutil.rmtree(staging)
         subprocess.run(
-            ["cambium", "--data-dir", str(staging), "init"], check=True
+            ["ellinden", "--data-dir", str(staging), "init"], check=True
         )
-        with (staging / "cambium.toml").open("wb") as output:
+        with (staging / "ellinden.toml").open("wb") as output:
             output.write(CONFIG.read_bytes())
             output.flush()
             os.fsync(output.fileno())

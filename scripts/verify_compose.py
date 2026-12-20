@@ -1,8 +1,8 @@
 """Verify a running local compose demo after examples/agent-loop.py.
 
 Save that example's JSON stdout, then run:
-  python3 scripts/verify_compose.py --credential-file .cambium-bootstrap.json \
-      --result-file /tmp/cambium-demo-result.json
+  python3 scripts/verify_compose.py --credential-file .ellinden-bootstrap.json \
+      --result-file /tmp/ellinden-demo-result.json
 This creates a second disposable tenant for isolation checks. It retains
 repositories and volumes. Docker must use the same compose project as the demo.
 """
@@ -66,7 +66,7 @@ def main(args: argparse.Namespace) -> None:
     result = json.loads(args.result_file.read_text())
     api = "http://127.0.0.1:8080"
     backend = inspect("enroute")
-    service = inspect("cambium")
+    service = inspect("ellinden")
     for container, expected in [(backend, "8083/tcp"), (service, "8080/tcp")]:
         ports = container["NetworkSettings"]["Ports"]
         published = {port: values for port, values in ports.items() if values}
@@ -77,13 +77,13 @@ def main(args: argparse.Namespace) -> None:
         )
         assert container["Config"]["User"] == "10001:10001"
     mounts = {item["Destination"]: item for item in backend["Mounts"]}
-    assert "/var/lib/cambium" not in mounts
-    assert not mounts["/run/cambium-hook"]["RW"]
+    assert "/var/lib/ellinden" not in mounts
+    assert not mounts["/run/ellinden-hook"]["RW"]
     assert docker(
         "compose", "exec", "-T", "enroute", "python3", "-c",
         "from pathlib import Path; "
-        "assert not Path('/var/lib/cambium/state/metadata.sqlite').exists(); "
-        "assert not Path('/var/lib/cambium/state/responses.key').exists()",
+        "assert not Path('/var/lib/ellinden/state/metadata.sqlite').exists(); "
+        "assert not Path('/var/lib/ellinden/state/responses.key').exists()",
     ) == ""
     networks = backend["NetworkSettings"]["Networks"]
     assert len(networks) == 1
@@ -105,8 +105,8 @@ def main(args: argparse.Namespace) -> None:
     git_info = result["git_url"] + "/info/refs?service=git-upload-pack"
     assert request(git_info)[0] == 401
     other = json.loads(docker(
-        "compose", "exec", "-T", "cambium", "cambium",
-        "--data-dir", "/var/lib/cambium/state", "--json", "admin", "bootstrap",
+        "compose", "exec", "-T", "ellinden", "ellinden",
+        "--data-dir", "/var/lib/ellinden/state", "--json", "admin", "bootstrap",
         "--tenant-slug", f"isolation-{uuid4().hex[:10]}",
         "--human-name", "Isolation check",
     ))

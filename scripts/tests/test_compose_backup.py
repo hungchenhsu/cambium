@@ -20,12 +20,12 @@ BACKUP = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(BACKUP)
 
 COMPLETE = {
-    "cambium": {
+    "ellinden": {
         "state/metadata.sqlite": b"metadata",
         "state/responses.key": b"key",
         "state/hook-signing.pem": b"private",
         "state/hook-public.pem": b"public",
-        "state/cambium.toml": b"config",
+        "state/ellinden.toml": b"config",
     },
     "enroute": {"node/state": b"node", "objects/layer": b"layer"},
 }
@@ -100,13 +100,13 @@ class ComposeBackupTests(unittest.TestCase):
         docker = FakeDocker()
         self.run_backup(docker)
         compose = [event for event in docker.events if event[0] == "compose"]
-        self.assertEqual(compose[0], ("compose", "stop", "cambium", "enroute"))
+        self.assertEqual(compose[0], ("compose", "stop", "ellinden", "enroute"))
         self.assertEqual(compose[-1], ("compose", "up", "-d", "--wait"))
         self.assertEqual(
             [event for event in docker.events if event[0] == "archive"],
-            [("archive", "cambium", "/var/lib/cambium"), ("archive", "enroute", "/var/lib/enroute")],
+            [("archive", "ellinden", "/var/lib/ellinden"), ("archive", "enroute", "/var/lib/enroute")],
         )
-        self.assertEqual((self.backup / "metadata.tar").read_bytes(), archive(COMPLETE["cambium"]))
+        self.assertEqual((self.backup / "metadata.tar").read_bytes(), archive(COMPLETE["ellinden"]))
         self.assertEqual((self.backup / "enroute-data.tar").read_bytes(), archive(COMPLETE["enroute"]))
         manifest = json.loads((self.backup / "manifest.json").read_text())
         self.assertEqual(set(manifest["archives"]), {"metadata", "enroute-data"})
@@ -126,7 +126,7 @@ class ComposeBackupTests(unittest.TestCase):
         self.assertEqual(docker.events, [])
 
     def test_backup_of_empty_volumes_fails_and_still_restarts(self) -> None:
-        docker = FakeDocker(volumes={"cambium": {}, "enroute": {}})
+        docker = FakeDocker(volumes={"ellinden": {}, "enroute": {}})
         with self.assertRaises(SystemExit):
             self.run_backup(docker)
         self.assertEqual(docker.events[-1], ("compose", "up", "-d", "--wait"))
@@ -149,15 +149,15 @@ class ComposeBackupTests(unittest.TestCase):
             steps,
             [
                 ("compose", "create"),
-                ("sentinel-create", "cambium"),
-                ("extract", "cambium", "/var/lib/cambium"),
+                ("sentinel-create", "ellinden"),
+                ("extract", "ellinden", "/var/lib/ellinden"),
                 ("extract", "enroute", "/var/lib/enroute"),
-                ("sentinel-remove", "cambium"),
+                ("sentinel-remove", "ellinden"),
                 ("compose", "up", "-d", "--wait"),
             ],
         )
         payloads = {event[1]: event[3] for event in docker.events if event[0] == "extract"}
-        self.assertEqual(payloads["cambium"], archive(COMPLETE["cambium"]))
+        self.assertEqual(payloads["ellinden"], archive(COMPLETE["ellinden"]))
         self.assertEqual(payloads["enroute"], archive(COMPLETE["enroute"]))
 
     def test_restore_refuses_an_existing_deployment_before_any_change(self) -> None:

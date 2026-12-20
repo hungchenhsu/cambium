@@ -20,7 +20,7 @@ durable delivery ID. Cambium currently ignores internal copy notifications and
 uses user notifications for best-effort branch activity.
 [Authorization contract](0008-git-traffic-authorization.md) ·
 [Hook protocol](../../vendor/enroute/proto/enroute/hook/v1alpha1/hook.proto) ·
-[Current policy](../../crates/cambium-server/src/git_policy.rs)
+[Current policy](../../crates/ellinden-server/src/git_policy.rs)
 
 ## Options
 

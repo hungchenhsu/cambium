@@ -74,7 +74,7 @@ class ComposeInitializationTests(unittest.TestCase):
         ):
             INITIALIZE.main()
         self.assertEqual(
-            (self.data / "cambium.toml").read_bytes(),
+            (self.data / "ellinden.toml").read_bytes(),
             self.config.read_bytes(),
         )
         self.assertEqual(

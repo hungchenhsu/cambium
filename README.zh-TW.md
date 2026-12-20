@@ -1,11 +1,10 @@
-# cambium
+# Ellinden
 
-> **專案代號，pre-alpha。** Phase 1a 已包含 HTTP／MCP、signed Git 授權、持久化 idempotency，以及會回收無法到達資料的短命分支。可使用[本機 container quickstart](docs/quickstart.md) 試用；第一次從原始碼建置需要額外時間。正式部署所需工作仍列在 Phase 1b。
-> 正式產品名稱會在第一次發布版本前決定。
+> **Pre-alpha。** Phase 1a 已包含 HTTP／MCP、signed Git 授權、持久化 idempotency，以及會回收無法到達資料的短命分支。可使用[本機 container quickstart](docs/quickstart.md) 試用；第一次從原始碼建置需要額外時間。正式部署所需工作仍列在 Phase 1b。
 
 [English](README.md)
 
-Cambium 是開源、以 agent 為主要使用者的 git repo 管理層。agent 透過 API 和 MCP server 就能建立 repo、不 checkout 就寫入變更，並使用用完會自動清理的短命分支。原生 git 照常可用。儲存交給可替換的開源 git 儲存引擎，第一個是 [Enroute](https://github.com/enroute-sh/enroute)。
+Ellinden 是開源、以 agent 為主要使用者的 git repo 管理層。agent 透過 API 和 MCP server 就能建立 repo、不 checkout 就寫入變更，並使用用完會自動清理的短命分支。原生 git 照常可用。儲存交給可替換的開源 git 儲存引擎，第一個是 [Enroute](https://github.com/enroute-sh/enroute)。
 
 ## 在本機試用
 
@@ -19,7 +18,7 @@ docker compose up --build -d --wait
 
 已經在用程式碼託管平台了嗎？請見[如何將 agent 的 commit 交給 Gitea 供人審查](docs/gitea-handoff.md)。
 
-## 為什麼需要 Cambium
+## 為什麼需要 Ellinden
 
 agent 建立 repo、分支和 commit 的速度，超過 git 託管服務當初的設計。現有的開源 server 分成兩類，各自只滿足大量 agent 的部分需求：
 
@@ -28,7 +27,7 @@ agent 建立 repo、分支和 commit 的速度，超過 git 託管服務當初�
 
 一些早期以 agent 為主的專案補上了部分缺口，例如 agent 帳號或會過期的 repo，但每一個都綁定單一種儲存設計。
 
-Cambium 就是給大量 agent 用的那一層應用程式，架在可以替換的儲存引擎上，提供：
+Ellinden 就是給大量 agent 用的那一層應用程式，架在可以替換的儲存引擎上，提供：
 
 - 租戶隔離
 - 區分人和 agent 的身分
@@ -68,14 +67,14 @@ Cambium 就是給大量 agent 用的那一層應用程式，架在可以替換�
 
 ## 先前研究
 
-Cambium 參考了這些專案的設計：
+Ellinden 參考了這些專案的設計：
 
 - Meta 的 [Sapling](https://github.com/facebook/sapling) 與其 server [Mononoke](https://github.com/facebook/sapling/blob/main/eden/mononoke/README.md)，特別是 Bonsai changeset 資料模型與衍生資料（derived data）。
 - Google 的 Piper。
 - Anthropic 的 Scion，見〈[Redesigning source control](https://www.anthropic.com/engineering/redesigning-source-control)〉（2026）。
 - [Jujutsu](https://github.com/jj-vcs/jj)，特別是把衝突當成一級公民的設計。
 
-Cambium 不含上述任何專案的程式碼。
+Ellinden 不含上述任何專案的程式碼。
 
 ## 授權
 

@@ -3,13 +3,13 @@
 The Phase 1a lifecycle uses the pinned Enroute `0.3.0-cambium.2` backend with
 [durable creation receipts](adr/0015-durable-ref-creation-receipts.md) and
 [durable seals](adr/0013-sealed-generation-reclamation.md). Unpatched Enroute is
-not compatible. The deployment runs one Cambium process per SQLite store.
+not compatible. The deployment runs one Ellinden process per SQLite store.
 
 ## Branch ownership and expiry
 
 `create_ephemeral_branch` creates an absent branch at a commit and returns its
 `branch_id`. The default TTL is one hour; the configured maximum is seven days.
-A permanent Git branch cannot be adopted by this operation. Cambium records the
+A permanent Git branch cannot be adopted by this operation. Ellinden records the
 creation intent before the backend call; Enroute atomically retains the winning
 or losing result under that branch ID. Losing the response cannot turn another
 writer's permanent branch into an ephemeral branch, even at the same commit.
@@ -55,7 +55,7 @@ compaction ID even if it finishes between attempts.
    its final state, then delete it. A missing seal acknowledgement never permits
    deletion. Enroute subsequently sweeps unreferenced layer files.
 
-Copies target hidden temporary refs under `refs/cambium/`; final active refs are
+Copies target hidden temporary refs under `refs/ellinden/`; final active refs are
 changed with compare-and-swap. A late backend response cannot overwrite a newer
 active ref. Temporary refs are cleaned after completion and on later sweeps. Orphan discovery
 uses one prefix-filtered ref listing per repository at most once per minute,
@@ -64,7 +64,7 @@ actually found in that listing, rather than scanning all historical records.
 Periodic discovery remains necessary because a previously admitted copy can
 land after an earlier cleanup.
 If the active ref moved independently, the late value is retained under
-`refs/cambium-rescue/<compaction-id>/<sha256-of-original-ref>/<object-id>`.
+`refs/ellinden-rescue/<compaction-id>/<sha256-of-original-ref>/<object-id>`.
 Multiple late values receive separate refs. These are ordinary visible, fetchable
 refs but clients cannot write them. A conflicting deletion is recorded without
 inventing a value. See [ADR-0016](adr/0016-multiple-rescue-values.md).
@@ -101,7 +101,7 @@ and are revoked after each copy, including failures. They cannot authenticate to
 the public API or MCP. Both copy authorization and later signed hooks revalidate
 the scope and expiry. Only hashes are stored.
 
-Defaults can be changed in `cambium.toml`:
+Defaults can be changed in `ellinden.toml`:
 
 ```toml
 maintenance_interval_ms = 1000
@@ -119,13 +119,13 @@ drain_ms = 3600000
 `overdue` becomes true when the oldest expiry is at least `max_delay_ms + drain_ms`
 old. This is an operational signal, not a wall-clock completion guarantee. Copy
 size, backend availability, retries, scheduling, and Enroute's sweep retention
-add time. During outages Cambium retains the old generation rather than deleting
+add time. During outages Ellinden retains the old generation rather than deleting
 unreconciled data. Keep all backend nodes on the pinned patch; do not downgrade
 through a binary that ignores durable seals.
 
 ## Evidence
 
-[Lifecycle integration tests](../crates/cambium-server/tests/lifecycle.rs) use the
+[Lifecycle integration tests](../crates/ellinden-server/tests/lifecycle.rs) use the
 real patched backend, including signed internal copies, all durable recovery
 stages, conflicting commits and annotated tags, stale CAS, name reuse, failed
 verification, and deletion racing a copy. They compare live hashes and HEAD,
@@ -136,5 +136,5 @@ its timing is not the default deployment's reclamation bound.
 
 ```sh
 ENROUTE_BIN="$PWD/target/enroute/target/debug/enroute" \
-  cargo test --locked -p cambium-server --test lifecycle -- --ignored
+  cargo test --locked -p ellinden-server --test lifecycle -- --ignored
 ```

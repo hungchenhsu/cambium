@@ -16,7 +16,7 @@ import secrets
 import subprocess
 from uuid import uuid4
 
-from cambium_mcp import call, connect, provision
+from ellinden_mcp import call, connect, provision
 
 
 def clone(url: str, token: str, destination: Path, expected: str) -> None:
@@ -141,7 +141,7 @@ if __name__ == "__main__":
     parser.add_argument("--credential-file", type=Path, required=True)
     parser.add_argument("--mcp-url", default="http://127.0.0.1:8080/mcp")
     parser.add_argument(
-        "--checkout-parent", type=Path, default=Path(".cambium-demo")
+        "--checkout-parent", type=Path, default=Path(".ellinden-demo")
     )
     parser.add_argument("--wait-seconds", type=float, default=60)
     asyncio.run(main(parser.parse_args()))

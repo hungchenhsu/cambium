@@ -24,6 +24,7 @@ from types import FrameType
 from typing import Any, NoReturn, TypeVar
 
 ROOT = Path(__file__).resolve().parents[1]
+# The labels keep the code name so results stay comparable (ADR-0027).
 SEED_BYTES = hashlib.shake_256(b"cambium-benchmark-seed-v1").digest(65536)
 WRITE_BYTES = hashlib.shake_256(b"cambium-benchmark-write-v1").digest(1024)
 BRANCH = "refs/heads/trial"
@@ -143,16 +144,16 @@ class Api:
 
 
 def setup(
-    stack: ExitStack, root: Path, cambium: str, enroute: str,
+    stack: ExitStack, root: Path, ellinden: str, enroute: str,
 ) -> tuple[Api, str, str, str]:
     api, hooks, *others = ports(9)
     signed, standalone, daemon = others[:3], others[3:6], others[6]
     private = root / "private"
-    command = [cambium, "--data-dir", str(private)]
+    command = [ellinden, "--data-dir", str(private)]
     run(root, *command, "init")
     endpoint = f"http://127.0.0.1:{hooks}/api/enroute/hooks"
     signed_git = f"http://127.0.0.1:{signed[1]}/"
-    (private / "cambium.toml").write_text(
+    (private / "ellinden.toml").write_text(
         f'api_listen = "127.0.0.1:{api}"\nhooks_listen = "127.0.0.1:{hooks}"\n'
         f'hook_endpoint = "{endpoint}"\n'
         f'backend_endpoint = "http://127.0.0.1:{signed[0]}"\n'
@@ -206,7 +207,7 @@ def sample(
 ) -> dict[str, float]:
     git_env: dict[str, str] = {}
     repository = ""
-    if kind == "cambium":
+    if kind == "ellinden":
         created = api.operation("create_repository", name=name, idempotency_key=name)
         repository, url = created["repository_id"], created["git_url"]
         git_env = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraHeader",
@@ -223,7 +224,7 @@ def sample(
         return run(source, "git", *args, env=git_env)
 
     git("push", url, f"{seed}:refs/heads/main")
-    if kind == "cambium":
+    if kind == "ellinden":
         branch, branch_ms = timed(lambda: api.operation(
             "create_ephemeral_branch", repository_id=repository, name="trial",
             start_commit=seed, ttl_seconds=600, idempotency_key=f"{name}-branch",
@@ -264,18 +265,18 @@ def main() -> None:
         help="confirm all processes on this host or isolated VM are trusted",
     )
     parser.add_argument("--runs", type=int, default=9)
-    parser.add_argument("--cambium", type=Path, default=ROOT / "target/debug/cambium")
+    parser.add_argument("--ellinden", type=Path, default=ROOT / "target/debug/ellinden")
     parser.add_argument("--enroute", type=Path,
                         default=ROOT / "target/enroute/target/debug/enroute")
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be positive")
-    cambium, enroute = str(args.cambium.resolve()), str(args.enroute.resolve())
-    kinds = ["cambium", "enroute", "stock"]
+    ellinden, enroute = str(args.ellinden.resolve()), str(args.enroute.resolve())
+    kinds = ["ellinden", "enroute", "stock"]
     rows = []
     with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
         root = Path(directory).resolve()
-        api, grpc, direct, stock = setup(stack, root, cambium, enroute)
+        api, grpc, direct, stock = setup(stack, root, ellinden, enroute)
         source, seed, tip = fixture(root)
         for i in range(args.runs + 1):
             offset = i % len(kinds)
@@ -293,7 +294,7 @@ def main() -> None:
             for key in ("branch_ms", "write_ms", "clone_ms")
         }
     binaries = {}
-    for label, path in [("cambium", cambium), ("enroute", enroute)]:
+    for label, path in [("ellinden", ellinden), ("enroute", enroute)]:
         with Path(path).open("rb") as artifact:
             binaries[label] = hashlib.file_digest(artifact, "sha256").hexdigest()
     manifest = tomllib.loads((ROOT / "vendor/enroute/manifest.toml").read_text())
@@ -301,7 +302,7 @@ def main() -> None:
         "date_utc": datetime.now(UTC).isoformat(),
         "machine": f"{platform.system()} {platform.release()} {platform.machine()}",
         "logical_cpus": os.cpu_count(),
-        "cambium_commit": run(ROOT, "git", "rev-parse", "HEAD").decode().strip(),
+        "ellinden_commit": run(ROOT, "git", "rev-parse", "HEAD").decode().strip(),
         "source_dirty": bool(run(ROOT, "git", "status", "--porcelain")),
         "enroute_revision": manifest["upstream_commit"],
         "enroute_patch_sha256": manifest["patch_sha256"],

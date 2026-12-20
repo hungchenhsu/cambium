@@ -76,7 +76,7 @@ False means warning scanning was incomplete; it does not invalidate the commit.
 ## Provenance
 
 `provenance` is an optional object with `model` and `session_id`, each 1 to 255
-printable ASCII characters. Cambium records them with the writing identity, which
+printable ASCII characters. Ellinden records them with the writing identity, which
 comes from the token and cannot be set by the client ([ADR-0018](../adr/0018-commit-provenance.md)).
 Successful writes return `provenance_recorded`: true when this request's
 record was stored. False means nothing was stored for this request, and the
@@ -122,7 +122,7 @@ return 202 with no body. Each POST is authenticated independently.
 Tool success and failure both contain the operation JSON as `structuredContent`
 and a JSON text content block. Failures set `isError: true`. MCP framing errors
 use JSON-RPC errors; the JSON-RPC envelope uses `id: null` when the request ID is
-unknown. Cambium operation payloads omit absent values.
+unknown. Ellinden operation payloads omit absent values.
 
 Requests carrying an `Origin` must match an exact `allowed_origins` value in
 the deployment configuration. The default permits no browser origins. This

@@ -302,136 +302,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
-name = "cambium-backend"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "cambium-protocol",
- "schemars",
- "serde",
- "thiserror",
-]
-
-[[package]]
-name = "cambium-backend-conformance"
-version = "0.1.0"
-dependencies = [
- "cambium-backend",
- "cambium-protocol",
- "sha1",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "cambium-backend-enroute"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "cambium-backend",
- "cambium-backend-conformance",
- "cambium-protocol",
- "ed25519-dalek",
- "gix-validate",
- "http",
- "prost",
- "prost-types",
- "protox",
- "sfv",
- "sha1",
- "sha2",
- "tempfile",
- "thiserror",
- "tokio",
- "tonic",
- "tonic-prost",
- "tonic-prost-build",
- "url",
-]
-
-[[package]]
-name = "cambium-cli"
-version = "0.1.0"
-dependencies = [
- "clap",
- "fluent-bundle",
- "fluent-syntax",
- "rcgen",
- "reqwest",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-rustls",
- "unic-langid",
-]
-
-[[package]]
-name = "cambium-protocol"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "schemars",
- "serde",
- "serde_json",
- "thiserror",
- "ulid",
-]
-
-[[package]]
-name = "cambium-server"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "axum",
- "base64 0.22.1",
- "cambium-backend",
- "cambium-backend-conformance",
- "cambium-backend-enroute",
- "cambium-cli",
- "cambium-protocol",
- "cambium-store",
- "chacha20poly1305",
- "clap",
- "data-encoding",
- "getrandom 0.4.3",
- "gix-hash",
- "gix-object",
- "gix-validate",
- "http",
- "reqwest",
- "schemars",
- "serde",
- "serde_json",
- "sha1",
- "sha2",
- "sqlx",
- "tempfile",
- "time",
- "tokio",
- "toml",
- "unicase",
- "unicode-normalization",
- "url",
-]
-
-[[package]]
-name = "cambium-store"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "cambium-protocol",
- "serde",
- "serde_json",
- "sqlx",
- "tempfile",
- "thiserror",
- "tokio",
- "ulid",
- "url",
-]
-
-[[package]]
 name = "cc"
 version = "1.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -813,6 +683,136 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "ellinden-backend"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "ellinden-protocol",
+ "schemars",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "ellinden-backend-conformance"
+version = "0.1.0"
+dependencies = [
+ "ellinden-backend",
+ "ellinden-protocol",
+ "sha1",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "ellinden-backend-enroute"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "ed25519-dalek",
+ "ellinden-backend",
+ "ellinden-backend-conformance",
+ "ellinden-protocol",
+ "gix-validate",
+ "http",
+ "prost",
+ "prost-types",
+ "protox",
+ "sfv",
+ "sha1",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tonic",
+ "tonic-prost",
+ "tonic-prost-build",
+ "url",
+]
+
+[[package]]
+name = "ellinden-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "fluent-bundle",
+ "fluent-syntax",
+ "rcgen",
+ "reqwest",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "unic-langid",
+]
+
+[[package]]
+name = "ellinden-protocol"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "ulid",
+]
+
+[[package]]
+name = "ellinden-server"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "chacha20poly1305",
+ "clap",
+ "data-encoding",
+ "ellinden-backend",
+ "ellinden-backend-conformance",
+ "ellinden-backend-enroute",
+ "ellinden-cli",
+ "ellinden-protocol",
+ "ellinden-store",
+ "getrandom 0.4.3",
+ "gix-hash",
+ "gix-object",
+ "gix-validate",
+ "http",
+ "reqwest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "sqlx",
+ "tempfile",
+ "time",
+ "tokio",
+ "toml",
+ "unicase",
+ "unicode-normalization",
+ "url",
+]
+
+[[package]]
+name = "ellinden-store"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "ellinden-protocol",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "ulid",
+ "url",
 ]
 
 [[package]]

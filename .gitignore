@@ -2,11 +2,15 @@
 __pycache__/
 *.pyc
 .DS_Store
-/.cambium/
+/.ellinden/
 .env
 .env.*
 !.env.example
-/.cambium-demo/
-/.cambium-bootstrap.json
+/.ellinden-demo/
+/.ellinden-bootstrap.json
 /.venv-demo/
 /.gitea-handoff*.json
+# Local files from before the rename (ADR-0027)
+/.cambium/
+/.cambium-demo/
+/.cambium-bootstrap.json

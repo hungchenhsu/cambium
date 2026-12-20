@@ -6,12 +6,12 @@ on:
       - vendor/enroute/**
       - scripts/prepare_enroute.py
       - .github/workflows/enroute.yml
-      - crates/cambium-backend-enroute/**
-      - crates/cambium-backend/**
-      - crates/cambium-backend-conformance/**
-      - crates/cambium-protocol/**
-      - crates/cambium-server/**
-      - crates/cambium-store/**
+      - crates/ellinden-backend-enroute/**
+      - crates/ellinden-backend/**
+      - crates/ellinden-backend-conformance/**
+      - crates/ellinden-protocol/**
+      - crates/ellinden-server/**
+      - crates/ellinden-store/**
       - Cargo.toml
       - Cargo.lock
   push:
@@ -20,12 +20,12 @@ on:
       - vendor/enroute/**
       - scripts/prepare_enroute.py
       - .github/workflows/enroute.yml
-      - crates/cambium-backend-enroute/**
-      - crates/cambium-backend/**
-      - crates/cambium-backend-conformance/**
-      - crates/cambium-protocol/**
-      - crates/cambium-server/**
-      - crates/cambium-store/**
+      - crates/ellinden-backend-enroute/**
+      - crates/ellinden-backend/**
+      - crates/ellinden-backend-conformance/**
+      - crates/ellinden-protocol/**
+      - crates/ellinden-server/**
+      - crates/ellinden-store/**
       - Cargo.toml
       - Cargo.lock
   workflow_dispatch:
@@ -81,43 +81,43 @@ jobs:
           cargo test --locked -p enroute --test seal
           cargo test --locked -p enroute --test repos deleted_layer_files_are_reclaimed
           cargo build --locked --bin enroute
-      - name: Test Cambium adapter against the patched backend
+      - name: Test Ellinden adapter against the patched backend
         env:
           ENROUTE_BIN: ${{ github.workspace }}/target/enroute/target/debug/enroute
-        run: cargo test --locked -p cambium-backend-enroute --test backend -- --ignored
+        run: cargo test --locked -p ellinden-backend-enroute --test backend -- --ignored
       - name: Run the backend conformance suite
         env:
           ENROUTE_BIN: ${{ github.workspace }}/target/enroute/target/debug/enroute
-        run: cargo test --locked -p cambium-backend-enroute --test conformance -- --ignored
+        run: cargo test --locked -p ellinden-backend-enroute --test conformance -- --ignored
       - name: Test shared operations and retry boundaries
         env:
           ENROUTE_BIN: ${{ github.workspace }}/target/enroute/target/debug/enroute
-        run: cargo test --locked -p cambium-server --test service -- --ignored
+        run: cargo test --locked -p ellinden-server --test service -- --ignored
       - name: Test HTTP, MCP, and signed Git authorization
         env:
           ENROUTE_BIN: ${{ github.workspace }}/target/enroute/target/debug/enroute
           MCP_CLIENT_PYTHON: ${{ runner.temp }}/mcp-client/bin/python
-        run: cargo test --locked -p cambium-server --test transports -- --ignored
+        run: cargo test --locked -p ellinden-server --test transports -- --ignored
       - name: Test expiry, generation recovery, and storage reclamation
         env:
           ENROUTE_BIN: ${{ github.workspace }}/target/enroute/target/debug/enroute
-        run: cargo test --locked -p cambium-server --test lifecycle -- --ignored
+        run: cargo test --locked -p ellinden-server --test lifecycle -- --ignored
       - name: Test crash recovery and a cold copy of both state directories
         env:
           ENROUTE_BIN: ${{ github.workspace }}/target/enroute/target/debug/enroute
-        run: cargo test --locked -p cambium-server --test durability -- --ignored
+        run: cargo test --locked -p ellinden-server --test durability -- --ignored
       - name: Start a disposable Postgres server
         run: |
           sudo apt-get install -y postgresql
           sudo systemctl start postgresql.service
-          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE cambium LOGIN CREATEDB PASSWORD 'cambium-ci'"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE ellinden LOGIN CREATEDB PASSWORD 'ellinden-ci'"
           psql --version
       - name: Run the server integration suites against Postgres
         env:
           ENROUTE_BIN: ${{ github.workspace }}/target/enroute/target/debug/enroute
           MCP_CLIENT_PYTHON: ${{ runner.temp }}/mcp-client/bin/python
-          CAMBIUM_TEST_POSTGRES_URL: postgres://cambium:cambium-ci@127.0.0.1:5432/postgres
-          CAMBIUM_TEST_REQUIRE_POSTGRES: "1"
-        run: cargo test --locked -p cambium-server --test service --test transports --test lifecycle --test durability -- --ignored
+          ELLINDEN_TEST_POSTGRES_URL: postgres://ellinden:ellinden-ci@127.0.0.1:5432/postgres
+          ELLINDEN_TEST_REQUIRE_POSTGRES: "1"
+        run: cargo test --locked -p ellinden-server --test service --test transports --test lifecycle --test durability -- --ignored
       - name: Verify source remained pinned
         run: python3 scripts/prepare_enroute.py --verify

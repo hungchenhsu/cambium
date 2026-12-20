@@ -8,7 +8,7 @@ on:
       - compose.yaml
       - deploy/**
       - examples/agent-loop.py
-      - examples/cambium_mcp.py
+      - examples/ellinden_mcp.py
       - examples/requirements.txt
       - scripts/verify_compose.py
       - scripts/compose_backup.py
@@ -27,7 +27,7 @@ on:
       - compose.yaml
       - deploy/**
       - examples/agent-loop.py
-      - examples/cambium_mcp.py
+      - examples/ellinden_mcp.py
       - examples/requirements.txt
       - scripts/verify_compose.py
       - scripts/compose_backup.py
@@ -73,35 +73,35 @@ jobs:
       - name: Run the documented agent loop and isolation checks
         run: |
           umask 077
-          docker compose exec -T cambium cambium --data-dir /var/lib/cambium/state --json admin bootstrap --tenant-slug demo --human-name Operator > .cambium-bootstrap.json
-          .venv-demo/bin/python examples/agent-loop.py --credential-file .cambium-bootstrap.json > "$RUNNER_TEMP/cambium-demo-result.json"
-          python3 scripts/verify_compose.py --credential-file .cambium-bootstrap.json --result-file "$RUNNER_TEMP/cambium-demo-result.json"
+          docker compose exec -T ellinden ellinden --data-dir /var/lib/ellinden/state --json admin bootstrap --tenant-slug demo --human-name Operator > .ellinden-bootstrap.json
+          .venv-demo/bin/python examples/agent-loop.py --credential-file .ellinden-bootstrap.json > "$RUNNER_TEMP/ellinden-demo-result.json"
+          python3 scripts/verify_compose.py --credential-file .ellinden-bootstrap.json --result-file "$RUNNER_TEMP/ellinden-demo-result.json"
       - name: Restart with retained volumes and repeat the checks
         run: |
-          docker compose restart cambium enroute
+          docker compose restart ellinden enroute
           docker compose up -d --wait
-          python3 scripts/verify_compose.py --credential-file .cambium-bootstrap.json --result-file "$RUNNER_TEMP/cambium-demo-result.json"
+          python3 scripts/verify_compose.py --credential-file .ellinden-bootstrap.json --result-file "$RUNNER_TEMP/ellinden-demo-result.json"
       - name: Kill both services and repeat the checks
         run: |
-          docker compose kill --signal SIGKILL cambium enroute
+          docker compose kill --signal SIGKILL ellinden enroute
           docker compose up -d --wait
-          python3 scripts/verify_compose.py --credential-file .cambium-bootstrap.json --result-file "$RUNNER_TEMP/cambium-demo-result.json"
+          python3 scripts/verify_compose.py --credential-file .ellinden-bootstrap.json --result-file "$RUNNER_TEMP/ellinden-demo-result.json"
       - name: Back up, restore into fresh volumes, and repeat the checks
         run: |
-          python3 scripts/compose_backup.py backup "$RUNNER_TEMP/cambium-backup"
+          python3 scripts/compose_backup.py backup "$RUNNER_TEMP/ellinden-backup"
           docker compose down --volumes
-          python3 scripts/compose_backup.py restore "$RUNNER_TEMP/cambium-backup"
-          python3 scripts/verify_compose.py --credential-file .cambium-bootstrap.json --result-file "$RUNNER_TEMP/cambium-demo-result.json"
+          python3 scripts/compose_backup.py restore "$RUNNER_TEMP/ellinden-backup"
+          python3 scripts/verify_compose.py --credential-file .ellinden-bootstrap.json --result-file "$RUNNER_TEMP/ellinden-demo-result.json"
           # A restore never writes into existing state.
-          if python3 scripts/compose_backup.py restore "$RUNNER_TEMP/cambium-backup"; then
+          if python3 scripts/compose_backup.py restore "$RUNNER_TEMP/ellinden-backup"; then
             echo "restore over a live deployment was not refused" >&2
             exit 1
           fi
           docker compose up -d --wait
-          python3 scripts/verify_compose.py --credential-file .cambium-bootstrap.json --result-file "$RUNNER_TEMP/cambium-demo-result.json"
+          python3 scripts/verify_compose.py --credential-file .ellinden-bootstrap.json --result-file "$RUNNER_TEMP/ellinden-demo-result.json"
       - name: Show service logs on failure
         if: failure()
-        run: docker compose logs --tail 100 cambium enroute
+        run: docker compose logs --tail 100 ellinden enroute
       - name: Remove the disposable deployment
         if: always()
         run: docker compose down --volumes --remove-orphans

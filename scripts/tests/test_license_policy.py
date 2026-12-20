@@ -19,7 +19,7 @@ class LicensePolicyTests(unittest.TestCase):
     def fresh(self) -> None:
         """Start an empty fixture workspace."""
         self.temporary = tempfile.TemporaryDirectory(
-            prefix="cambium-licenses-"
+            prefix="ellinden-licenses-"
         )
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)

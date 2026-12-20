@@ -24,24 +24,24 @@ dependencies change. All crates have `publish = false` during scaffolding.
 
 | Crate | License | Responsibility |
 | --- | --- | --- |
-| `cambium-protocol` | Apache-2.0 | API types and the error registry (ADR-0012) |
-| `cambium-backend` | Apache-2.0 | Backend and git policy contracts (ADR-0007) |
-| `cambium-backend-conformance` | Apache-2.0 | Path fixtures and the backend conformance suite (ADR-0007) |
-| `cambium-backend-enroute` | Apache-2.0 | Enroute adapter and hook translation (ADR-0006, ADR-0008) |
-| `cambium-store` | Apache-2.0 | Tenant-scoped metadata access and all SQL (ADR-0010) |
-| `cambium-server` | Apache-2.0 | Shared operations, HTTP/MCP, signed Git policy, and host administration |
-| `cambium-cli` | Apache-2.0 | Thin command-line client over the API ([CLI](cli.md), ADR-0019) |
+| `ellinden-protocol` | Apache-2.0 | API types and the error registry (ADR-0012) |
+| `ellinden-backend` | Apache-2.0 | Backend and git policy contracts (ADR-0007) |
+| `ellinden-backend-conformance` | Apache-2.0 | Path fixtures and the backend conformance suite (ADR-0007) |
+| `ellinden-backend-enroute` | Apache-2.0 | Enroute adapter and hook translation (ADR-0006, ADR-0008) |
+| `ellinden-store` | Apache-2.0 | Tenant-scoped metadata access and all SQL (ADR-0010) |
+| `ellinden-server` | Apache-2.0 | Shared operations, HTTP/MCP, signed Git policy, and host administration |
+| `ellinden-cli` | Apache-2.0 | Thin command-line client over the API ([CLI](cli.md), ADR-0019) |
 
 The protocol crate validates typed IDs and byte-field pairs and owns the
 [error registry](api/errors.md). The server crate generates the
-[OpenAPI description](api/openapi.json) from the MCP request schemas, the [typed success bodies](../crates/cambium-server/src/responses.rs),
+[OpenAPI description](api/openapi.json) from the MCP request schemas, the [typed success bodies](../crates/ellinden-server/src/responses.rs),
 and that registry; a test fails when the published file is stale. The backend crate defines object-safe storage
 and git policy traits, including the durable seal required by ADR-0013. The
 store crate implements SQLite migrations and tenant-scoped metadata and token
 operations. The server crate implements strict shared requests, repository and
 identity operations, changesets, raw-object reads, durable idempotency, branch
 expiry, and recoverable generation compaction. The
-`cambium` binary mounts those operations through HTTP and MCP and implements
+`ellinden` binary mounts those operations through HTTP and MCP and implements
 private signed-hook policy over the same principal resolution.
 
 Every crate is Apache-2.0 ([ADR-0024](adr/0024-apache-only-licensing.md)).
@@ -94,7 +94,7 @@ rule still applies. License expression handling is documented in cargo-deny's
 
 ## Path corpus
 
-[paths.rs](../crates/cambium-backend-conformance/src/paths.rs) stores paths as byte
+[paths.rs](../crates/ellinden-backend-conformance/src/paths.rs) stores paths as byte
 slices, paired with exact blob contents and git modes. It contains invalid UTF-8,
 NFC and NFD forms of the same name, a case collision, CJK, tab/newline characters,
 nested paths, an executable, and a symbolic link.
@@ -107,12 +107,12 @@ checks paths out onto the host filesystem, where normalization or case folding
 could erase the very cases under test. No developer repository is modified.
 
 These are reusable input fixtures and a stock-git round trip, not evidence of
-Enroute conformance, Cambium path parsing, or backend migration correctness.
+Enroute conformance, Ellinden path parsing, or backend migration correctness.
 Those checks belong to the implementations described in ADR-0007.
 
 ## Backend conformance suite
 
-[`suite.rs`](../crates/cambium-backend-conformance/src/suite.rs) checks any
+[`suite.rs`](../crates/ellinden-backend-conformance/src/suite.rs) checks any
 `Backend` against ADR-0007's contracts. It takes a backend and a `Namespace`
 that allocates fresh repository IDs under a prefix no one else uses:
 
@@ -127,10 +127,10 @@ that allocates fresh repository IDs under a prefix no one else uses:
 7. when the capability is reported, sealing (ADR-0013) and ref creation receipts
    (ADR-0015).
 
-[`git_edge::run`](../crates/cambium-backend-conformance/src/git_edge.rs)
+[`git_edge::run`](../crates/ellinden-backend-conformance/src/git_edge.rs)
 checks the stock-Git half of section 5 and the policy decisions in section 7.
 Supply an empty repository, its authorized Git URL, an empty local directory,
-a reader that lists and reads files from the pushed commit through Cambium,
+a reader that lists and reads files from the pushed commit through Ellinden,
 and policy controls that can grant read-only access, deny access, and disconnect
 the listener while Git stays up. The fixture policy hides `refs/heads/hidden` and refuses updates to
 `refs/heads/refused` with `git_edge::REFUSAL_REASON`. When the backend reports
@@ -145,14 +145,14 @@ server transport tests:
 
 ```sh
 ENROUTE_BIN="$PWD/target/enroute/target/debug/enroute" \
-  cargo test --locked -p cambium-server --test transports enroute_serves_the_stock_git_edge_contract -- --ignored
+  cargo test --locked -p ellinden-server --test transports enroute_serves_the_stock_git_edge_contract -- --ignored
 ```
 
 Run the storage interface checks separately:
 
 ```sh
 ENROUTE_BIN="$PWD/target/enroute/target/debug/enroute" \
-  cargo test --locked -p cambium-backend-enroute --test conformance -- --ignored
+  cargo test --locked -p ellinden-backend-enroute --test conformance -- --ignored
 ```
 
 The same file wraps Enroute in deliberately broken adapters to prove the suite
@@ -170,7 +170,7 @@ script applies only that patch to a fresh checkout and verifies source drift.
 The [patch workflow](../.github/workflows/enroute.yml) tests replicated state,
 restart and snapshot persistence, real git writes racing with a seal, and
 storage reclamation of late uploads. This verifies the backend primitive;
-Cambium's separate [lifecycle tests](branch-lifecycle.md#evidence) verify the
+Ellinden's separate [lifecycle tests](branch-lifecycle.md#evidence) verify the
 application state machine and physical reclamation over those primitives.
 
 The adapter implements the storage operations and verifies every raw object's
@@ -185,7 +185,7 @@ Run the real adapter tests after building the patched backend:
 
 ```sh
 ENROUTE_BIN="$PWD/target/enroute/target/debug/enroute" \
-  cargo test --locked -p cambium-backend-enroute --test backend -- --ignored
+  cargo test --locked -p ellinden-backend-enroute --test backend -- --ignored
 ```
 
 These tests start disposable, loopback-only Enroute processes. They cover
@@ -198,7 +198,7 @@ They do not establish multi-tenant transport isolation or lifecycle reclamation.
 
 ```sh
 ENROUTE_BIN="$PWD/target/enroute/target/debug/enroute" \
-  cargo test --locked -p cambium-server --test service -- --ignored
+  cargo test --locked -p ellinden-server --test service -- --ignored
 ```
 
 The service test uses a real Enroute process with fault injection around its
@@ -220,7 +220,7 @@ loads that key from private storage and acquires the single-process deployment
 lock before invoking `recover_at_startup`. Recovery resumes recorded repository
 creation/deletion and makes abandoned idempotency reservations retryable.
 
-The separate [transport test](../crates/cambium-server/tests/transports.rs) starts
+The separate [transport test](../crates/ellinden-server/tests/transports.rs) starts
 real HTTP/MCP and signed-hook listeners with Enroute, then exercises stock Git
 clone/fetch/push, cross-tenant denial, reserved refs, and token revocation.
 Every operation that names a resource is called with another tenant's token over
@@ -238,7 +238,7 @@ cleanup, and repeats checks after a process restart with retained volumes.
 
 ## Metadata and authorization tests
 
-`cargo test -p cambium-store` creates disposable SQLite databases. It tests
+`cargo test -p ellinden-store` creates disposable SQLite databases. It tests
 cross-tenant denial for the implemented store methods, token delegation limits,
 human/agent separation, parent revocation, disabled identities, restart
 persistence, and unknown or modified migrations. The schema tests require a
@@ -258,7 +258,7 @@ database, and a Postgres one when the test server is set, from the previous
 migration.
 
 The server sends every backend call to the instance recorded for the generation
-that the call's backend repository ID names (`cambium-server/src/backends.rs`).
+that the call's backend repository ID names (`ellinden-server/src/backends.rs`).
 It caches each route, because a generation never changes instance. A call that
 names two generations, such as a compaction's `copy_refs`, is refused unless
 both are on one instance. A generation on an instance the process does not have
@@ -269,7 +269,7 @@ policy answers `not_found` for a generation recorded on another instance, and
 for a client context whose generation belongs to a different repository than
 the one the context authorizes.
 
-`Config::instances` (`cambium-server/src/deployment.rs`) resolves the configured
+`Config::instances` (`ellinden-server/src/deployment.rs`) resolves the configured
 instances: the top-level backend fields describe `default`, and `[backends.<name>]`
 adds others. Beside named instances the top-level fields must be all set or all
 left out, so a leftover field cannot create an instance at the built-in
@@ -295,10 +295,10 @@ not ready. Startup recovery, repository recovery and the branch lifecycle
 defer a repository whose instance is not ready, without reporting it, and go
 on with the others; any other failure no longer stops the repositories after
 it.
-`cambium-server/tests/routing.rs` checks backend and hook routing with two
+`ellinden-server/tests/routing.rs` checks backend and hook routing with two
 recording backends, on SQLite or Postgres, and the ignored
 `binary_serves_repositories_on_two_instances` in `tests/transports.rs` runs
-`cambium serve` over two real Enroute instances, each signing its hooks with
+`ellinden serve` over two real Enroute instances, each signing its hooks with
 its own key.
 
 ### Postgres
@@ -318,19 +318,19 @@ identity columns. The test harness requires PostgreSQL 13 or later for
 `DROP DATABASE ... WITH (FORCE)` during cleanup. The store suite has been run
 locally on PostgreSQL 18.2.
 
-The store tests run against Postgres when `CAMBIUM_TEST_POSTGRES_URL` names
+The store tests run against Postgres when `ELLINDEN_TEST_POSTGRES_URL` names
 a server where they may create databases. Each test gets a fresh database.
 
 ```sh
-CAMBIUM_TEST_POSTGRES_URL=postgres://cambium@127.0.0.1:5432/postgres \
-  CAMBIUM_TEST_REQUIRE_POSTGRES=1 cargo test --locked -p cambium-store -- --show-output
+ELLINDEN_TEST_POSTGRES_URL=postgres://ellinden@127.0.0.1:5432/postgres \
+  ELLINDEN_TEST_REQUIRE_POSTGRES=1 cargo test --locked -p ellinden-store -- --show-output
 ```
 
 Each Postgres test reports the connected server version and disposable database
 name in its captured output. The CI job "Store suite on Postgres" sets
-`CAMBIUM_TEST_REQUIRE_POSTGRES=1`, which makes a silent fallback to SQLite fail.
+`ELLINDEN_TEST_REQUIRE_POSTGRES=1`, which makes a silent fallback to SQLite fail.
 The same job runs the server's deployment tests, which initialize Postgres
-deployments through `cambium init --metadata-store postgres` and run the host
+deployments through `ellinden init --metadata-store postgres` and run the host
 commands against them ([local setup](local-development.md#postgres-metadata)).
 The store suite covers authorization, idempotency, provenance, schema, and a
 branch lifecycle and compaction fence smoke test. The full lifecycle and
@@ -340,7 +340,7 @@ with `ENROUTE_BIN` to run them locally. Restarts that a test simulates reuse
 the open Postgres store, because a second writer is refused while the first
 holds the lock. Each test opens up to five connections; lower `--test-threads`
 if a local server's `max_connections` is small. A killed test run can leave
-databases named `cambium_server_test_*` or `cambium_test_*` behind; drop them
+databases named `ellinden_server_test_*` or `ellinden_test_*` behind; drop them
 with `DROP DATABASE ... WITH (FORCE)`.
 
 `SqliteStore::open` uses a single writer, a separate read pool, WAL, foreign keys,

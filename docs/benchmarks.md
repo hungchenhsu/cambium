@@ -1,7 +1,7 @@
 # Local backend benchmarks
 
 Run this harness to measure the time one client waits for branch creation, a
-Git write and a clone. It starts a Cambium deployment with SQLite and signed
+Git write and a clone. It starts an Ellinden deployment with SQLite and signed
 Enroute hooks, an independent Enroute server with a file bucket, and a stock
 Git daemon. All listeners use ephemeral loopback ports. Each invocation creates
 its own temporary directories, credentials and repositories. No containers or
@@ -21,13 +21,13 @@ checkout at the commit you want to measure, run:
 ```sh
 python3 scripts/prepare_enroute.py
 (cd target/enroute && cargo build --locked --release --bin enroute)
-cargo build --locked --release -p cambium-server --bin cambium
+cargo build --locked --release -p ellinden-server --bin ellinden
 python3 scripts/benchmark_backends.py --trusted-local-host --runs 9 \
-  --cambium target/release/cambium \
+  --ellinden target/release/ellinden \
   --enroute target/enroute/target/release/enroute > target/backend-benchmarks.json
 ```
 
-Without `--cambium` and `--enroute`, the harness uses the debug builds in
+Without `--ellinden` and `--enroute`, the harness uses the debug builds in
 `target/debug` and `target/enroute/target/debug`. Always build both executables
 with the same profile. Save the JSON alongside the build commands. It contains
 every sample in milliseconds, medians, UTC time, Git version, OS, architecture,
@@ -45,7 +45,7 @@ clone destination. The seed has one deterministic 64 KiB file. The second
 commit adds one deterministic 1 KiB file. Both commits are prepared once,
 using fixed identity and time. There is a single client without concurrency.
 
-| Metric | Cambium over Enroute | Standalone Enroute and stock Git |
+| Metric | Ellinden over Enroute | Standalone Enroute and stock Git |
 | --- | --- | --- |
 | Branch creation | One HTTP `create_ephemeral_branch` with a ten-minute TTL, including authentication, metadata reservation and durable ref creation. | One stock Git push of a new branch at the seed. These controls provide a plain ref without expiry. |
 | Write latency | One stock Git push advancing main from the seed to the prepared child. Includes Git startup, packing, transfer and signed policy hooks. | The same Git push, same commit and objects. Enroute serves smart HTTP. The stock daemon serves the native Git protocol. |
@@ -53,7 +53,7 @@ using fixed identity and time. There is a single client without concurrency.
 
 Durations use a monotonic clock. Repository provisioning, seed pushes, fixture
 creation, verification and teardown are outside the timers. The harness checks
-the new branch on the remote before writing, and also reads Cambium's branch
+the new branch on the remote before writing, and also reads Ellinden's branch
 state and expiry. It checks HEAD, remote-tracking main and trial, and both files from the new clone. This
 measures warm local servers and the host's normal filesystem cache. A new
 destination prevents client object reuse. Cache eviction, WAN latency, agent
@@ -74,13 +74,13 @@ These are local development numbers. Publishing a benchmark is optional
 ([ADR-0025](adr/0025-order-of-work.md)) and remains open. All cells below
 are medians in milliseconds for the same run on an Apple
 M2 Max (12 logical CPUs, 32 GiB RAM), local disk, Darwin 25.6.0 arm64, Apple Git
-2.54.0. Cambium and Enroute used release builds. The measurement finished on
-2026-12-11T02:01:48 UTC at Cambium commit `634a7a361508`,
+2.54.0. Ellinden and Enroute used release builds. The measurement finished on
+2026-12-11T02:01:48 UTC at Ellinden commit `634a7a361508`,
 with pinned Enroute `0.3.0-cambium.2`, nine measured runs per server and one
 warmup per server. Background activity and filesystem caches were uncontrolled.
 
 | Server | Branch (ms) | Write (ms) | Clone (ms) |
 | --- | ---: | ---: | ---: |
-| Cambium over Enroute | 8.48 | 43.60 | 53.68 |
+| Ellinden over Enroute | 8.48 | 43.60 | 53.68 |
 | Enroute alone | 39.70 | 41.58 | 54.17 |
 | Stock Git daemon | 46.66 | 56.83 | 52.56 |
