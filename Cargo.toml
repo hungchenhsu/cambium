@@ -6,7 +6,7 @@ resolver = "3"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
-repository = "https://github.com/hungchenhsu/cambium"
+repository = "https://github.com/hungchenhsu/ellinden"
 publish = false
 
 [workspace.dependencies]
