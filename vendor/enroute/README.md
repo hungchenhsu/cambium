@@ -1,9 +1,9 @@
-# Enroute 0.3.0-cambium.2
+# Enroute 0.3.0-ellinden.2
 
 This directory distributes an Apache-2.0 patch to
 [Enroute 0.3.0](https://github.com/enroute-sh/enroute/tree/bc0dc6efce9cbbce9a5368e594a9b28f18a12d40).
 The upstream copyright and attribution are retained in `LICENSE` and `NOTICE`.
-Cambium's patch is also licensed under Apache-2.0. It has not been submitted to
+Ellinden's patch is also licensed under Apache-2.0. It has not been submitted to
 upstream, and upstream does not maintain this variant.
 
 `manifest.toml` pins the upstream commit, patched version, and patch SHA-256.
@@ -27,8 +27,8 @@ cargo test --locked -p enroute --test seal
 ```
 
 Enroute's own `rust-toolchain.toml` pins Rust 1.98.1. Run Cargo from that directory
-to use the upstream pin; Cambium's workspace uses its own toolchain. From the
-Cambium root, `python3 scripts/prepare_enroute.py --verify` checks an existing
+to use the upstream pin; Ellinden's workspace uses its own toolchain. From the
+Ellinden root, `python3 scripts/prepare_enroute.py --verify` checks an existing
 prepared source tree. Ignored build output under `target/` is allowed.
 
 ## Contract
@@ -64,11 +64,11 @@ with the same opaque ID, ref name, and object ID returns that outcome even after
 the ref moves or disappears. Reusing the ID with different parameters fails.
 Receipts survive replay, snapshots, and restart, are never evicted, and disappear
 only when that repository incarnation is deleted. They are backend API deduplication
-metadata, not Git data or Cambium lifecycle metadata. Sealing still permits receipt
+metadata, not Git data or Ellinden lifecycle metadata. Sealing still permits receipt
 replay but refuses new creations. Tests exercise both orderings of a concurrent
 Git push that creates exactly the same object ID.
 
 Every node must run this patch. Mixed patched/unpatched nodes and downgrades
 that ignore the seal are unsupported. Restore with patched binaries, or migrate
 retained refs to a fresh backend. The gRPC listener still has no authentication
-of its own and must remain reachable only by Cambium.
+of its own and must remain reachable only by Ellinden.

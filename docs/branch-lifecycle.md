@@ -1,6 +1,6 @@
 # Ephemeral branches and storage reclamation
 
-The Phase 1a lifecycle uses the pinned Enroute `0.3.0-cambium.2` backend with
+The Phase 1a lifecycle uses the pinned Enroute `0.3.0-ellinden.2` backend with
 [durable creation receipts](adr/0015-durable-ref-creation-receipts.md) and
 [durable seals](adr/0013-sealed-generation-reclamation.md). Unpatched Enroute is
 not compatible. The deployment runs one Ellinden process per SQLite store.

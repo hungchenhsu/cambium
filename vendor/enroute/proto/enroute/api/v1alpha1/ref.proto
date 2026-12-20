@@ -28,7 +28,7 @@ service RefService {
   // object arrives this way.
   rpc UpdateRefs(UpdateRefsRequest) returns (UpdateRefsResponse);
 
-  // Cambium extension: an absent-ref CAS with an atomic durable receipt.
+  // Ellinden extension: an absent-ref CAS with an atomic durable receipt.
   // Repeating an operation ID returns its original outcome without moving refs.
   rpc CreateRefOnce(CreateRefOnceRequest) returns (CreateRefOnceResponse);
 

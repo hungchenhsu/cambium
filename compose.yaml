@@ -15,7 +15,7 @@ services:
     cap_drop: [ALL]
 
   enroute:
-    image: ellinden-enroute-local:0.3.0-cambium.2
+    image: ellinden-enroute-local:0.3.0-ellinden.2
     build:
       context: .
       target: enroute
