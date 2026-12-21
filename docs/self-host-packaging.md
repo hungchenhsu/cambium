@@ -66,11 +66,10 @@ including the signing configuration and private network.
 
 ## Before distribution
 
-The owner still needs to select supported runtime platforms and decide how
-checksums, signatures and a release are authorized. Any future publisher
-belongs in a separate reviewed workflow operating on trusted revisions. A
-runner's archive is disposable build evidence. The Phase 1b release checklist
-remains open.
+[ADR-0030](adr/0030-preview-release-packaging.md) sets the supported
+platforms, image names, versions, checksums, attestations and how a release
+is authorized. A runner's archive is disposable build evidence. The Phase 1b
+release checklist remains open.
 
 Before any archive or image is distributed, it also needs:
 
@@ -83,7 +82,12 @@ Before any archive or image is distributed, it also needs:
   the pinned patch), as Apache-2.0 §4 requires for a modified work.
 - [ ] For images: the source offer for the Git built from source (GPL-2.0),
   and notices for the Debian packages.
-- [ ] Reproducible binaries, so a third party can recompute the digest.
+- [ ] Reproducible binaries, so a third party can recompute the digest. A
+  pre-alpha preview may ship without them (ADR-0030).
+- [ ] The repository settings that ADR-0030 lists, checked and recorded.
+- [ ] The release's Compose file started on Docker Desktop for Windows, and the
+  native Windows CLI creating and reading a repository against it, or release
+  notes that say the Windows path is untested (ADR-0030).
 - [ ] For a pre-alpha preview: release notes that carry the statements
   [ADR-0028](adr/0028-preview-before-moves.md) and
   [ADR-0029](adr/0029-defer-trademark-searches.md) require.
