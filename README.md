@@ -39,9 +39,9 @@ Ellinden is that application layer for agent fleets, over storage engines you ca
 - provenance
 - merge policy
 
-Server-side history built on derived data comes in Phase 2, after merge policy. Mononoke publishes that capability but describes itself as still in development.
+Server-side history built on derived data comes in Phase 2, after merge policy. Mononoke and gitai already publish that capability, each tied to its own storage design; Mononoke describes itself as still in development.
 
-[docs/comparison.md](docs/comparison.md) has the details and sources, as of October 2026.
+[docs/comparison.md](docs/comparison.md) has the details and sources, as of December 2026.
 
 ## Goals
 

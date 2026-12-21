@@ -36,9 +36,9 @@ Ellinden 就是給大量 agent 用的那一層應用程式，架在可以替換�
 - 來源資訊
 - 合併政策
 
-以衍生資料為基礎、在 server 端完成的歷史查詢排在階段 2，在合併政策之後。Mononoke 有公開這項能力，但它自稱仍在開發中。
+以衍生資料為基礎、在 server 端完成的歷史查詢排在階段 2，在合併政策之後。Mononoke 和 gitai 已經公開這項能力，但各自綁定自己的儲存設計；Mononoke 自稱仍在開發中。
 
-細節與來源見 [docs/comparison.md](docs/comparison.md)（英文，資料截至 2026 年 10 月）。
+細節與來源見 [docs/comparison.md](docs/comparison.md)（英文，資料截至 2026 年 12 月）。
 
 ## 目標
 
