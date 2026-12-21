@@ -84,3 +84,6 @@ Before any archive or image is distributed, it also needs:
 - [ ] For images: the source offer for the Git built from source (GPL-2.0),
   and notices for the Debian packages.
 - [ ] Reproducible binaries, so a third party can recompute the digest.
+- [ ] For a pre-alpha preview: release notes that carry the statements
+  [ADR-0028](adr/0028-preview-before-moves.md) and
+  [ADR-0029](adr/0029-defer-trademark-searches.md) require.

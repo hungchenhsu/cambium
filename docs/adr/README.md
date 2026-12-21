@@ -34,5 +34,6 @@ When a file moves, links to it in accepted ADRs may be updated so that they reso
 | [0026](0026-backend-migration-implementation.md) | Implement repository moves between backend instances | Accepted; amends 0007, 0008, 0009, 0011, 0012, 0013, and 0015 |
 | [0027](0027-product-name.md) | The product name is Ellinden | Accepted; renames identifiers fixed in earlier ADRs |
 | [0028](0028-preview-before-moves.md) | Publish a preview before the move procedure | Accepted; amends 0025 |
+| [0029](0029-defer-trademark-searches.md) | Defer the US and EU trademark searches until after the preview | Accepted; amends 0025 and 0027 |
 
 New ADRs use the next number and the sections Status, Date, Context, Decision, and Consequences.

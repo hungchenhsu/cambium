@@ -52,7 +52,7 @@ met. The Code of Conduct contact below remains open.
 - [x] Protect `main`: require pull requests and the DCO check
 - [x] Require sign-off on commits made in the GitHub web interface
 - [x] Open a labelled issue for each open Phase 0 item, with the question, constraints, and acceptance criteria ([`phase-0` issues](https://github.com/hungchenhsu/ellinden/issues?q=label%3Aphase-0))
-- [x] Choose the final product name and run trademark, crates.io, and domain checks before the first published release (ADR-0025): Ellinden ([ADR-0027](docs/adr/0027-product-name.md); the US and EU trademark searches are done before the preview)
+- [x] Choose the final product name and run trademark, crates.io, and domain checks before the first published release (ADR-0025): Ellinden ([ADR-0027](docs/adr/0027-product-name.md); the US and EU trademark searches are deferred until before a name is taken on a language package registry or the first release that is not a pre-alpha preview, [ADR-0029](docs/adr/0029-defer-trademark-searches.md))
 
 **Exit criteria:** every open ADR above is accepted, the workspace builds in CI, the license policy check is enforced, and every open-source readiness item is done.
 

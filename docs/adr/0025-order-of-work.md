@@ -1,6 +1,6 @@
 # ADR-0025: Build merge policy before history
 
-- **Status:** Accepted; amends the phase order and Phase 1b scope in [ADR-0001](0001-scope-and-phases.md); the order of work is amended by [ADR-0028](0028-preview-before-moves.md)
+- **Status:** Accepted; amends the phase order and Phase 1b scope in [ADR-0001](0001-scope-and-phases.md); the order of work is amended by [ADR-0028](0028-preview-before-moves.md); the trademark checks that block a release are amended by [ADR-0029](0029-defer-trademark-searches.md)
 - **Date:** 2026-12-11
 
 ## Context

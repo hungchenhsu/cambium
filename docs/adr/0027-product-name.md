@@ -1,6 +1,6 @@
 # ADR-0027: The product name is Ellinden
 
-- **Status:** Accepted; replaces the code-name identifiers fixed in earlier ADRs, as listed below
+- **Status:** Accepted; replaces the code-name identifiers fixed in earlier ADRs, as listed below; the US and EU trademark searches are deferred by [ADR-0029](0029-defer-trademark-searches.md)
 - **Date:** 2026-12-20
 
 ## Context
