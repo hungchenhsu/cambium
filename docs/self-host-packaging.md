@@ -16,14 +16,21 @@ and Python 3.11.4 or later. Run:
 python3 scripts/package_self_host.py target/packages
 ```
 
+On Linux, add `--build-in-container` to build in the Debian 12 images that the
+[Dockerfile](../Dockerfile) pins for each toolchain, as CI does; this needs
+rootful Docker. A Linux build on a newer distribution may fail the glibc check
+below, which also needs `readelf` from binutils.
+
 If an earlier `scripts/prepare_enroute.py` run stopped partway, the script
 refuses the incomplete `target/enroute` checkout; delete that directory and
 run again.
 
-The script builds the locked `ellinden` server and `ellinden-cli` client in release
-mode. It prepares or verifies the pinned, patched Enroute checkout and builds
-it with its own toolchain. The archive name contains the Ellinden revision and
-Rust host triple. The script checks the inputs and revision again before
+The script builds the locked `ellinden` server and `ellinden-cli` client in
+release mode. It prepares or verifies the pinned, patched Enroute checkout and
+builds it with its own toolchain. The archive is named
+`ellinden-<version>-<target>.tar.gz` after the workspace version and Rust host
+triple ([ADR-0030](adr/0030-preview-release-packaging.md)); the script prints
+the revision it was built from. It checks the inputs and revision again before
 installing the verified archive. Its top-level directory includes:
 
 - `bin/ellinden`, `bin/ellinden-cli` and `bin/enroute`.
@@ -34,10 +41,16 @@ installing the verified archive. Its top-level directory includes:
 This is not yet a complete set of distribution notices; see
 [Before distribution](#before-distribution).
 
-The script extracts the archive, runs all three binaries with `--version`,
-checks the bundled non-binary files against the checkout, then prints the
-archive's SHA-256 digest. The Linux and macOS builds target their native
-runner and libraries. A self-host still needs the Git version in the
+On Windows the script builds `ellinden-cli` only and packs `bin/ellinden-cli.exe`
+and `LICENSE-APACHE` into `ellinden-<version>-<target>.zip`. The server runs
+from the container images there (ADR-0030).
+
+The script extracts the archive, runs each binary with `--version`, checks the
+bundled non-binary files against the checkout, then prints the archive's
+SHA-256 digest. On Linux it also refuses a binary that needs a shared library
+other than glibc's and `libgcc_s`, or a glibc symbol newer than 2.36. CI builds
+on Linux x86_64 and arm64, macOS arm64 and Windows x86_64, each for its native
+runner. A self-host still needs the Git version in the
 [local deployment guide](local-development.md) and the runtime libraries for
 that build. To run the guide from an extracted archive, use `bin/ellinden`
 and `bin/enroute` wherever it references build output.

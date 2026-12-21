@@ -1,2 +1,6 @@
+# Check every file out byte for byte, on every platform: release archives
+# carry license texts verbatim, and the CLI embeds text files at build time.
+* -text
+
 # Unified patches contain a required context prefix on empty lines.
 vendor/enroute/*.patch whitespace=-blank-at-eol

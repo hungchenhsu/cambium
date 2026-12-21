@@ -8,6 +8,8 @@ on:
       - scripts/tests/test_package_self_host.py
       - scripts/prepare_enroute.py
       - examples/enroute-local.toml
+      - Dockerfile
+      - .gitattributes
       - crates/**
       - vendor/enroute/**
       - .cargo/**
@@ -23,6 +25,8 @@ on:
       - scripts/tests/test_package_self_host.py
       - scripts/prepare_enroute.py
       - examples/enroute-local.toml
+      - Dockerfile
+      - .gitattributes
       - crates/**
       - vendor/enroute/**
       - .cargo/**
@@ -43,16 +47,34 @@ jobs:
   native:
     name: Native archive (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        include:
+          # Linux builds in the Debian 12 images the Dockerfile pins (ADR-0030).
+          - os: ubuntu-24.04
+            python: python3
+            args: --build-in-container
+          - os: ubuntu-24.04-arm
+            python: python3
+            args: --build-in-container
+          - os: macos-15
+            python: python3
+            args: ""
+          # Windows ships the client only.
+          - os: windows-2025
+            python: python
+            args: ""
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
+        if: matrix.args == ''
         run: rustup show
       - name: Build, unpack and run the release binaries
-        run: python3 scripts/package_self_host.py "$RUNNER_TEMP/packages"
+        run: ${{ matrix.python }} scripts/package_self_host.py ${{ matrix.args }} "$RUNNER_TEMP/packages"
