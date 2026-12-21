@@ -34,4 +34,4 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Operating system, deployment model (self-hosted or hosted), storage backend, and git client version.
+      description: Operating system, how you run Ellinden (from source, the Compose quickstart, a release archive, or a container image digest), storage backend, and git client version.

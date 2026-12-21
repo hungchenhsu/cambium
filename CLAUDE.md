@@ -20,6 +20,7 @@ Everything committed to this repository is in English: code, comments, documenta
 - `docs/comparison.md`: dated comparison with existing projects. Update it, with sources, when the landscape changes.
 - `docs/adr/`: architecture decision records, indexed in `docs/adr/README.md`. An accepted ADR's decision is never rewritten; a new ADR supersedes it, and only the old ADR's Status line changes.
 - `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`: community policies.
+- `docs/TECH_DEBT_REGISTER.md`: known gaps and deferred work, each with what closes it.
 - `.github/`: issue and pull request templates, `CODEOWNERS`, and the DCO workflow.
 - `crates/`: protocol, backend contracts, conformance fixtures, SQLite store, Enroute adapter, and shared operations. Layout and boundaries: `docs/development.md`.
 - `compose.yaml`, `Dockerfile`, `deploy/`, and `docs/quickstart.md`: local container deployment; `examples/agent-loop.py` and `scripts/verify_compose.py` verify the agent loop and network/storage boundaries.
@@ -34,7 +35,7 @@ Everything committed to this repository is in English: code, comments, documenta
 
 ## 4. Environment
 
-Rust **1.99.1** is pinned in `rust-toolchain.toml` (edition 2024, resolver 3). All crates live under `crates/`; `docs/development.md` records their responsibilities. Python 3.11+, Git 2.50+, and cargo-deny 0.20.2 are required for the checks.
+Rust **1.99.1** is pinned in `rust-toolchain.toml` (edition 2024, resolver 3). All crates live under `crates/`; `docs/development.md` records their responsibilities. Python 3.11.4+, Git 2.50+, and cargo-deny 0.20.2 are required for the checks.
 
 ```sh
 cargo fmt --all -- --check

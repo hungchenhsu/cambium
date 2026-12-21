@@ -101,6 +101,8 @@ Before any archive or image is distributed, it also needs:
 - [ ] The release's Compose file started on Docker Desktop for Windows, and the
   native Windows CLI creating and reading a repository against it, or release
   notes that say the Windows path is untested (ADR-0030).
+- [ ] Documents that say nothing is published yet (`SECURITY.md`, both READMEs
+  and the quickstart) updated, pointing at images by digest (ADR-0030).
 - [ ] For a pre-alpha preview: release notes that carry the statements
   [ADR-0028](adr/0028-preview-before-moves.md) and
   [ADR-0029](adr/0029-defer-trademark-searches.md) require.
