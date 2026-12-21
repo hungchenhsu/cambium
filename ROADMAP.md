@@ -36,8 +36,7 @@ Decisions and scaffolding before any code.
 - [x] Path test corpus: non-UTF-8, NFC vs NFD, and case-colliding paths (ADR-0005; [corpus](crates/ellinden-backend-conformance/src/paths.rs))
 
 The scaffolding checks can be run locally as described in the development guide.
-The CI workflow must pass on GitHub before the workspace-in-CI exit criterion is
-met. The Code of Conduct contact below remains open.
+The Code of Conduct contact below remains open.
 
 **Open-source readiness**
 

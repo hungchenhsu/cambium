@@ -69,7 +69,7 @@ contains `hello.txt`. It does not store the agent token in Git configuration.
 
 To connect another MCP client, use `http://127.0.0.1:8080/mcp` with an
 `Authorization: Bearer <token>` header. Credential provisioning is manual in
-Phase 1a. All 20 operations and their request schemas are discoverable through
+Phase 1a. Every operation and its request schema are discoverable through
 `tools/list`; see the [HTTP/MCP contract](api/operations.md).
 
 ## Observe the lifecycle

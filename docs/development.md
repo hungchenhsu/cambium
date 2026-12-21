@@ -11,7 +11,7 @@ slice. See the [container quickstart](quickstart.md) or [local setup](local-deve
 
 - Rust through rustup. `rust-toolchain.toml` pins **1.99.1**, including rustfmt and
   Clippy. The workspace uses edition 2024 and resolver 3.
-- Python **3.11 or later**, using only the standard library for policy checks.
+- Python **3.11.4 or later**, using only the standard library for policy checks.
 - Git for the path corpus tests. Git **2.50 or later** is the project baseline
   because Phase 1a's Enroute integration requires it (ADR-0002).
 - `cargo-deny` **0.20.2**: `cargo install --locked cargo-deny --version 0.20.2`.
