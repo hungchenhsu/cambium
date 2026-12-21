@@ -7,10 +7,13 @@ import gzip
 import hashlib
 import os
 from pathlib import Path
+import platform
+import re
 import subprocess
 import sys
 import tarfile
 import tempfile
+import zipfile
 
 if sys.version_info < (3, 11, 4):
     sys.exit("Packaging needs Python 3.11.4 or later")
@@ -26,26 +29,101 @@ FILES = (
     "vendor/enroute/NOTICE", "vendor/enroute/manifest.toml",
     "examples/enroute-local.toml",
 )
+# Windows gets the client only (ADR-0030): the server's private-file checks
+# are Unix-only, and Enroute has not been run on Windows.
+WINDOWS_BINARIES = ("ellinden-cli",)
+WINDOWS_FILES = ("LICENSE-APACHE",)
+# A Linux binary may need glibc's own libraries and the unwinder that Rust's
+# standard library links on `*-linux-gnu`, nothing else (ADR-0030).
+LINUX_LIBRARIES = frozenset({
+    "libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1",
+    "libresolv.so.2", "libutil.so.1", "libgcc_s.so.1",
+    "ld-linux-x86-64.so.2", "ld-linux-aarch64.so.1",
+})
+NEWEST_GLIBC = (2, 36)
+# The images the container images build in (Dockerfile), one per toolchain.
+ELLINDEN_BUILD_IMAGE = "ellinden-build"
+ENROUTE_BUILD_IMAGE = "enroute-build"
 
 
-def build(host: str) -> None:
-    subprocess.run(
-        [sys.executable, "scripts/prepare_enroute.py",
-         *(["--verify"] if ENROUTE.exists() else [])],
-        cwd=ROOT, check=True,
+def is_windows(target: str) -> bool:
+    return target.endswith("-windows-msvc")
+
+
+def contents(target: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    if is_windows(target):
+        return WINDOWS_BINARIES, WINDOWS_FILES
+    return BINARIES, FILES
+
+
+def executable(name: str, target: str) -> str:
+    return f"{name}.exe" if is_windows(target) else name
+
+
+def build_images() -> dict[str, str]:
+    """Read the pinned build images from the Dockerfile's stage names."""
+    images = dict(
+        (stage, image) for image, stage in re.findall(
+            r"^FROM (\S+) AS (\S+)$", (ROOT / "Dockerfile").read_text(),
+            re.MULTILINE,
+        )
     )
-    subprocess.run(
+    return {
+        "ellinden": images[ELLINDEN_BUILD_IMAGE],
+        "enroute": images[ENROUTE_BUILD_IMAGE],
+    }
+
+
+def in_container(image: str, directory: Path, command: list[str]) -> list[str]:
+    """Run a command in `image`, with the checkout at its own path."""
+    return [
+        "docker", "run", "--rm", "--volume", f"{ROOT}:{ROOT}",
+        "--workdir", str(directory), image, *command,
+    ]
+
+
+def host_target(image: str | None) -> str:
+    command = ["rustc", "--print", "host-tuple"]
+    if image:
+        command = in_container(image, ROOT, command)
+    return subprocess.check_output(command, cwd=ROOT, text=True).strip()
+
+
+def build(target: str, images: dict[str, str] | None) -> None:
+    binaries, _ = contents(target)
+    steps: list[tuple[str, Path, list[str]]] = [(
+        "ellinden", ROOT,
         ["cargo", "build", "--locked", "--release",
-         "-p", "ellinden-server", "-p", "ellinden-cli", "--bins",
-         "--target", host, "--target-dir", str(ROOT / "target")],
-        cwd=ROOT, check=True,
-    )
-    # Enroute's own working directory selects its pinned Rust toolchain.
-    subprocess.run(
-        ["cargo", "build", "--locked", "--release", "--bin", "enroute",
-         "--target", host, "--target-dir", str(ENROUTE / "target")],
-        cwd=ENROUTE, check=True,
-    )
+         *(["-p", "ellinden-cli"] if is_windows(target)
+           else ["-p", "ellinden-server", "-p", "ellinden-cli"]),
+         "--bins", "--target", target, "--target-dir", str(ROOT / "target")],
+    )]
+    if "enroute" in binaries:
+        subprocess.run(
+            [sys.executable, "scripts/prepare_enroute.py",
+             *(["--verify"] if ENROUTE.exists() else [])],
+            cwd=ROOT, check=True,
+        )
+        # Enroute's own working directory selects its pinned Rust toolchain.
+        steps.append((
+            "enroute", ENROUTE,
+            ["cargo", "build", "--locked", "--release", "--bin", "enroute",
+             "--target", target, "--target-dir", str(ENROUTE / "target")],
+        ))
+    try:
+        for toolchain, directory, command in steps:
+            if images:
+                command = in_container(images[toolchain], directory, command)
+            subprocess.run(command, cwd=directory, check=True)
+    finally:
+        if images:
+            # The containers ran as root under rootful Docker; hand the build
+            # output back, even after a failed build.
+            subprocess.run(in_container(
+                images["ellinden"], ROOT,
+                ["chown", "-R", f"{os.getuid()}:{os.getgid()}",
+                 str(ROOT / "target")],
+            ), cwd=ROOT, check=True)
 
 
 def normalized(member: tarfile.TarInfo) -> tarfile.TarInfo:
@@ -67,19 +145,49 @@ def require_regular_files(paths: list[Path], root: Path | None = None) -> None:
             raise ValueError(f"Packaging input is not a regular file: {path}")
 
 
-def verify_bundle(directory: Path) -> None:
+def readelf(option: str, path: Path) -> str:
+    # Untranslated output, so that the patterns below match.
+    return subprocess.check_output(
+        ["readelf", option, "--wide", str(path)], text=True,
+        env={**os.environ, "LC_ALL": "C"},
+    )
+
+
+def check_linux_binary(path: Path) -> None:
+    """Refuse a Linux binary that would not run on glibc 2.36 (ADR-0030)."""
+    needed = set(re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]",
+                            readelf("--dynamic", path)))
+    if "libc.so.6" not in needed:
+        raise ValueError(f"{path.name} is not dynamically linked to glibc")
+    if extra := sorted(needed - LINUX_LIBRARIES):
+        raise ValueError(f"{path.name} needs shared libraries: {extra}")
+    versions = set(re.findall(r"Name: GLIBC_([0-9.]+)",
+                              readelf("--version-info", path)))
+    if not versions:
+        raise ValueError(f"{path.name} names no glibc symbol version")
+    for version in versions:
+        if tuple(int(part) for part in version.split(".")) > NEWEST_GLIBC:
+            raise ValueError(f"{path.name} needs GLIBC_{version}; "
+                             "build with --build-in-container")
+
+
+def verify_bundle(directory: Path, target: str) -> None:
     directory = directory.resolve()
+    binaries, files = contents(target)
     workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())
     enroute = tomllib.loads((ROOT / "vendor/enroute/manifest.toml").read_text())
-    for name in BINARIES:
+    for name in binaries:
         version = (enroute["version"] if name == "enroute"
                    else workspace["workspace"]["package"]["version"])
+        binary = directory / "bin" / executable(name, target)
         actual = subprocess.check_output(
-            [directory / "bin" / name, "--version"], cwd=directory, text=True,
+            [binary, "--version"], cwd=directory, text=True,
         ).strip()
         if actual != f"{name} {version}":
             raise ValueError(f"Unexpected binary version for {name}: {actual}")
-    for name in FILES:
+        if "-linux-" in target:
+            check_linux_binary(binary)
+    for name in files:
         if (directory / name).read_bytes() != (ROOT / name).read_bytes():
             raise ValueError(f"Archive member differs from checkout: {name}")
 
@@ -87,7 +195,7 @@ def verify_bundle(directory: Path) -> None:
 def source_revision(checkout: Path) -> str:
     inputs = [
         "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo", "crates",
-        "vendor/enroute", "scripts/package_self_host.py",
+        "Dockerfile", "vendor/enroute", "scripts/package_self_host.py",
         "scripts/prepare_enroute.py", *FILES,
     ]
     if subprocess.check_output(
@@ -100,51 +208,82 @@ def source_revision(checkout: Path) -> str:
     ).strip()
 
 
-def package(output: Path) -> Path:
-    host = subprocess.check_output(
-        ["rustc", "--print", "host-tuple"], cwd=ROOT, text=True,
-    ).strip()
+def write_tar(archive: Path, members: dict[str, Path]) -> None:
+    with archive.open("wb") as raw, \
+            gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed, \
+            tarfile.open(fileobj=compressed, mode="w") as bundle:
+        for name, path in members.items():
+            bundle.add(path, arcname=name, filter=normalized)
+
+
+def write_zip(archive: Path, members: dict[str, Path]) -> None:
+    """Write a zip whose members carry fixed times and modes."""
+    with zipfile.ZipFile(archive, "w") as bundle:
+        for name, path in members.items():
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3  # Unix, so that the mode bits are kept
+            info.external_attr = (
+                0o100755 if name.endswith(".exe") else 0o100644) << 16
+            bundle.writestr(info, path.read_bytes())
+
+
+def package(output: Path, build_in_container: bool = False) -> Path:
+    if build_in_container and platform.system() != "Linux":
+        raise ValueError("Container builds run only on a Linux host")
+    images = build_images() if build_in_container else None
+    target = host_target(images["ellinden"] if images else None)
     revision = source_revision(ROOT)
-    build(host)
-    name = f"ellinden-{revision[:12]}-{host}"
+    build(target, images)
+    binaries, files = contents(target)
+    version = tomllib.loads(
+        (ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    name = f"ellinden-{version}-{target}"
+    suffix = ".zip" if is_windows(target) else ".tar.gz"
     output.mkdir(parents=True, exist_ok=True)
-    destination = output / f"{name}.tar.gz"
+    destination = output / f"{name}{suffix}"
     # Build beside the destination so installing the verified archive is atomic.
     with tempfile.TemporaryDirectory(dir=output) as temporary:
         staging = Path(temporary)
         archive = staging / destination.name
-        binaries = {
+        built = {
             binary: (ENROUTE if binary == "enroute" else ROOT)
-            / "target" / host / "release" / binary
-            for binary in BINARIES
+            / "target" / target / "release" / executable(binary, target)
+            for binary in binaries
         }
-        require_regular_files(list(binaries.values()))
-        require_regular_files([ROOT / path for path in FILES], ROOT)
-        with archive.open("wb") as raw, \
-                gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed, \
-                tarfile.open(fileobj=compressed, mode="w") as bundle:
-            for binary, path in binaries.items():
-                bundle.add(path, arcname=f"{name}/bin/{binary}", filter=normalized)
-            for path in FILES:
-                bundle.add(ROOT / path, arcname=f"{name}/{path}", filter=normalized)
-        # Only this process's explicit list of files went into the archive.
-        with tarfile.open(archive, "r:gz") as bundle:
-            bundle.extractall(staging, filter="data")
-        verify_bundle(staging / name)
+        require_regular_files(list(built.values()))
+        require_regular_files([ROOT / path for path in files], ROOT)
+        members = {
+            f"{name}/bin/{path.name}": path for path in built.values()
+        } | {f"{name}/{path}": ROOT / path for path in files}
+        if is_windows(target):
+            write_zip(archive, members)
+            # Only this process's explicit list of files went into the archive.
+            with zipfile.ZipFile(archive) as bundle:
+                bundle.extractall(staging)
+        else:
+            write_tar(archive, members)
+            with tarfile.open(archive, "r:gz") as bundle:
+                bundle.extractall(staging, filter="data")
+        verify_bundle(staging / name, target)
         with archive.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         if source_revision(ROOT) != revision:
             raise ValueError("The checkout revision changed during packaging")
         os.replace(archive, destination)
-    print(f"{digest}  {destination.name}")
+    print(f"{digest}  {destination.name}  (revision {revision})")
     return destination
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output_directory", type=Path)
+    parser.add_argument(
+        "--build-in-container", action="store_true",
+        help="On Linux, build in the Debian images the Dockerfile pins",
+    )
     args = parser.parse_args()
-    package(args.output_directory)
+    package(args.output_directory, args.build_in_container)
 
 
 if __name__ == "__main__":
