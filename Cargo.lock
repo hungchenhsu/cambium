@@ -697,7 +697,7 @@ dependencies = [
 
 [[package]]
 name = "ellinden-backend"
-version = "0.1.0"
+version = "0.1.0-pre-alpha.1"
 dependencies = [
  "async-trait",
  "ellinden-protocol",
@@ -708,7 +708,7 @@ dependencies = [
 
 [[package]]
 name = "ellinden-backend-conformance"
-version = "0.1.0"
+version = "0.1.0-pre-alpha.1"
 dependencies = [
  "ellinden-backend",
  "ellinden-protocol",
@@ -719,7 +719,7 @@ dependencies = [
 
 [[package]]
 name = "ellinden-backend-enroute"
-version = "0.1.0"
+version = "0.1.0-pre-alpha.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -746,7 +746,7 @@ dependencies = [
 
 [[package]]
 name = "ellinden-cli"
-version = "0.1.0"
+version = "0.1.0-pre-alpha.1"
 dependencies = [
  "clap",
  "fluent-bundle",
@@ -762,7 +762,7 @@ dependencies = [
 
 [[package]]
 name = "ellinden-protocol"
-version = "0.1.0"
+version = "0.1.0-pre-alpha.1"
 dependencies = [
  "base64 0.22.1",
  "schemars",
@@ -774,7 +774,7 @@ dependencies = [
 
 [[package]]
 name = "ellinden-server"
-version = "0.1.0"
+version = "0.1.0-pre-alpha.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -811,7 +811,7 @@ dependencies = [
 
 [[package]]
 name = "ellinden-store"
-version = "0.1.0"
+version = "0.1.0-pre-alpha.1"
 dependencies = [
  "async-trait",
  "ellinden-protocol",

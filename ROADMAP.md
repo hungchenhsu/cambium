@@ -70,7 +70,7 @@ The smallest Ellinden that shows the agent layer working over Enroute.
 - [x] Structured errors with stable codes for every call above
 - [x] MCP server exposing the same operations ([transport and SDK checks](docs/local-development.md#verify-the-transport-and-mcp-client))
 - [x] Cross-tenant denial tests for the API, MCP, and git traffic, plus a check that Enroute's gRPC listener is not reachable from outside ([compose verification](scripts/verify_compose.py))
-- [x] Five-minute quickstart after the initial local image build, plus an example script that drives an agent loop against Ellinden ([walkthrough](docs/quickstart.md); published images remain Phase 1b)
+- [x] Five-minute quickstart after the initial local image build, plus an example script that drives an agent loop against Ellinden ([walkthrough](docs/quickstart.md); published images come with the first preview)
 
 **Exit criteria:**
 

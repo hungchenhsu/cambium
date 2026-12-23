@@ -5,8 +5,9 @@ machine. It binds the API to `127.0.0.1:8080` and Git to `127.0.0.1:8083`.
 Docker Engine 28+, Docker Compose v2, Python 3.11+, and Git 2.50+ are required.
 
 The walkthrough takes about five minutes **after the local images are built**.
-There are no published Ellinden images yet. A first source build downloads Rust
-and compiles both services; budget additional time and disk space for that step.
+A first source build downloads Rust and compiles both services; budget additional
+time and disk space for that step. Once a preview is published, you can
+[use it instead](#use-a-published-preview).
 
 ## Build once and start
 
@@ -18,7 +19,24 @@ python3 -m venv .venv-demo
 .venv-demo/bin/python -m pip install -r examples/requirements.txt
 ```
 
-Start the initialized services together:
+### Use a published preview
+
+Once a preview is on the [releases page](https://github.com/hungchenhsu/ellinden/releases),
+it replaces `docker compose build`. Its Compose file names both images by digest, and
+its release notes say how to verify them. Check out the release's tag, download
+its Compose file into the repository root, and select it for every command on this
+page. For example, for `0.1.0-pre-alpha.1`:
+
+```sh
+export COMPOSE_FILE=ellinden-0.1.0-pre-alpha.1-compose.yaml
+```
+
+Set it again in every new shell: without it, `docker compose up` builds from
+source and uses the same volumes. Where another guide names `compose.yaml`, use
+the release's file instead. The Python environment above is still needed for the
+example.
+
+### Start the services
 
 ```sh
 docker compose up -d --wait

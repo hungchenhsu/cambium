@@ -72,3 +72,37 @@ If it stopped before the push step, start a new run for the same version.
 
 A problem found after the draft release was published is fixed in the next `N`.
 The published version stays as it is.
+
+## Repository settings
+
+ADR-0030 relies on these settings, which are not in the repository. Read them
+back before each release.
+
+- The `preview-release` environment: the owner is the required reviewer and may
+  approve their own run, administrators cannot bypass it, and only `main` can
+  use it.
+- Two rulesets for `v*` tags: only the repository administrator role creates
+  them, and nobody moves or deletes them.
+- Immutable releases are on.
+- `main` cannot be deleted or force-pushed by anyone. It takes changes through
+  pull requests that pass `Signed-off-by`, `Rust (ubuntu-24.04)`,
+  `Rust (macos-15)` and `License policy` and have no open conversation; the owner, as administrator, can
+  bypass this rule.
+- The default workflow token is read-only.
+
+```sh
+R=repos/hungchenhsu/ellinden
+gh api $R/environments/preview-release
+gh api $R/environments/preview-release/deployment-branch-policies
+for id in $(gh api $R/rulesets --jq '.[].id'); do gh api $R/rulesets/$id; done
+gh api $R/immutable-releases
+gh api $R/branches/main/protection
+gh api $R/actions/permissions/workflow
+```
+
+The environment, the tag rulesets and immutable releases were set on 2026-12-23,
+and all of these settings were read back that day. The same rulesets were tried the same
+day on a scratch repository with immutable releases: a workflow's token could
+create a draft release, but neither a `v*` tag nor a published release. After the
+owner published the draft, its tag could not be moved or deleted, and its assets
+could not be changed.

@@ -30,7 +30,7 @@ Everything committed to this repository is in English: code, comments, documenta
 - `docs/gitea-handoff.md`: using Ellinden alongside an existing forge, and the handoff's limits.
 - `scripts/check_licenses.py`, `deny.toml`: the workspace license rule and dependency allow-list.
 - `scripts/third_party_notices.py`: license texts and notices of the crates in each release binary.
-- `scripts/package_self_host.py` and `docs/self-host-packaging.md`: candidate native self-host archives, checked in CI and not distributed.
+- `scripts/package_self_host.py` and `docs/self-host-packaging.md`: the native self-host archives, checked in CI and attached to releases.
 - `LICENSE-APACHE`: the verbatim license text. Never edit it. Everything in the repository is Apache-2.0, except third-party files that carry their own notice (ADR-0024).
 - `AGENTS.md`: thin adapter for other agents, plus the Codex review guidelines.
 - `.claude/judgment-overlay.md`: caution domains, verification commands, permissions, and where lessons go.
