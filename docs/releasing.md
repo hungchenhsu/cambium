@@ -29,16 +29,16 @@ Two workflows do the work:
    job, and a failure after the push costs a version.
 5. For the first release only: the owner's
    [packages](https://github.com/hungchenhsu?tab=packages) include no `ellinden`
-   or `ellinden-enroute`. The workflow could not push to a package that it did not
-   create.
+   or `ellinden-enroute`. The workflow might not be able to push to a package that
+   it did not create.
 
 To rehearse, copy the repository to a public scratch repository with the same
 settings, change `REPOSITORY`, `IMAGE_ELLINDEN` and `IMAGE_ENROUTE` in both
 workflows, and follow this page there. **With the image names unchanged, the
-rehearsal would publish to the real packages.** The first rehearsal was on 2026-12-23 at commit `863cbef`: every
-step passed, a run without the environment and a second run for the same version
-were refused, and the published release was verified and started on amd64 and
-arm64.
+rehearsal would publish to the real packages.** The first rehearsal was on
+2026-12-23 at commit `863cbef`: every step passed, a run without the
+environment and a second run for the same version were refused, and the
+published release was verified and started on amd64 and arm64.
 
 ## Publish a preview
 
@@ -77,9 +77,9 @@ had started. Never run the job again:
 
 1. Delete the draft release, if there is one.
 2. Straight away, because they are public, delete every version of both packages
-   that the run pushed, tagged or not, and
-   its attestations on the repository's attestations page. Their entries in the
-   public transparency log cannot be deleted.
+   that the run pushed, tagged or not, and its attestations on the repository's
+   attestations page. Their entries in the public transparency log cannot be
+   deleted.
 3. Add the version, the date and the reason to `release/abandoned-versions.txt`
    in a pull request, and set the workspace version to the next `N`. Do not skip
    this: a job that stopped between the push and the draft leaves nothing that
