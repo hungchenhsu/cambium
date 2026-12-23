@@ -16,6 +16,17 @@ from scripts import package_self_host as packaging
 
 # Targets whose bundles are checked without the Linux library check.
 NATIVE = "aarch64-apple-darwin"
+REVISION = "0" * 40
+
+
+def write_generated(root: Path, target: str) -> None:
+    """Write the files that packaging generates for `target`."""
+    (root / "ABOUT.txt").write_text(packaging.about(target, REVISION))
+    (root / "licenses").mkdir()
+    for name in packaging.notices(target):
+        (root / "licenses" / name).write_bytes(
+            b"<!DOCTYPE html>" if name.endswith(".html")
+            else f"Third-party crates in {name[:-4]} for {target}\n".encode())
 
 
 class BundleTests(unittest.TestCase):
@@ -37,21 +48,33 @@ class BundleTests(unittest.TestCase):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(packaging.ROOT / name, path)
-            packaging.verify_bundle(Path(os.path.relpath(root)), NATIVE)
+            write_generated(root, NATIVE)
+            packaging.verify_bundle(
+                Path(os.path.relpath(root)), NATIVE, REVISION)
+            for name, message in (("ABOUT.txt", "ABOUT"),
+                                  ("licenses/enroute.txt", "enroute.txt"),
+                                  ("licenses/ellinden-rust.html", "rust.html")):
+                original = (root / name).read_text()
+                (root / name).write_text("for another build")
+                with self.assertRaisesRegex(ValueError, message):
+                    packaging.verify_bundle(root, NATIVE, REVISION)
+                (root / name).write_text(original)
+            with self.assertRaisesRegex(ValueError, "ABOUT"):
+                packaging.verify_bundle(root, NATIVE, "1" * 40)
             notice = root / "vendor/enroute/NOTICE"
             notice.write_bytes(b"unexpected notice")
             with self.assertRaisesRegex(ValueError, "NOTICE"):
-                packaging.verify_bundle(root, NATIVE)
+                packaging.verify_bundle(root, NATIVE, REVISION)
             notice.unlink()
             with self.assertRaises(FileNotFoundError):
-                packaging.verify_bundle(root, NATIVE)
+                packaging.verify_bundle(root, NATIVE, REVISION)
             shutil.copyfile(packaging.ROOT / "vendor/enroute/NOTICE", notice)
             (root / "bin/enroute").write_text("#!/bin/sh\necho wrong\n")
             with self.assertRaisesRegex(ValueError, "version for enroute"):
-                packaging.verify_bundle(root, NATIVE)
+                packaging.verify_bundle(root, NATIVE, REVISION)
             (root / "bin/enroute").chmod(0o644)
             with self.assertRaises(PermissionError):
-                packaging.verify_bundle(root, NATIVE)
+                packaging.verify_bundle(root, NATIVE, REVISION)
 
     def test_modified_input_cannot_reuse_a_clean_revision(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -111,6 +134,10 @@ class PlatformTests(unittest.TestCase):
         binaries, files = packaging.contents("x86_64-pc-windows-msvc")
         self.assertEqual(binaries, ("ellinden-cli",))
         self.assertEqual(files, ("LICENSE-APACHE",))
+        self.assertEqual(packaging.notices("x86_64-pc-windows-msvc"),
+                         ("ellinden.txt", "ellinden-rust.html"))
+        self.assertNotIn(
+            "enroute", packaging.about("x86_64-pc-windows-msvc", REVISION).lower())
         self.assertEqual(
             packaging.executable("ellinden-cli", "x86_64-pc-windows-msvc"),
             "ellinden-cli.exe")
@@ -207,10 +234,14 @@ class LinuxBinaryTests(unittest.TestCase):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(packaging.ROOT / name, path)
-            packaging.verify_bundle(root, "x86_64-unknown-linux-gnu")
+            linux = "x86_64-unknown-linux-gnu"
+            write_generated(root, linux)
+            packaging.verify_bundle(root, linux, REVISION)
             self.assertEqual(checked, list(packaging.BINARIES))
             checked.clear()
-            packaging.verify_bundle(root, NATIVE)
+            shutil.rmtree(root / "licenses")
+            write_generated(root, NATIVE)
+            packaging.verify_bundle(root, NATIVE, REVISION)
             self.assertEqual(checked, [])
 
     @staticmethod

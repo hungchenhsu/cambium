@@ -9,6 +9,8 @@ import os
 from pathlib import Path
 import platform
 import re
+import shlex
+import shutil
 import struct
 import subprocess
 import sys
@@ -21,13 +23,18 @@ if sys.version_info < (3, 11, 4):
 
 import tomllib  # noqa: E402  (after the version check)
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import third_party_notices  # noqa: E402
+
 
 ROOT = Path(__file__).resolve().parents[1]
 ENROUTE = ROOT / "target" / "enroute"
+NOTICES = ROOT / "target" / "notices"
 BINARIES = ("ellinden", "ellinden-cli", "enroute")
 FILES = (
     "LICENSE-APACHE", "vendor/enroute/LICENSE",
     "vendor/enroute/NOTICE", "vendor/enroute/manifest.toml",
+    "vendor/enroute/README.md", "vendor/enroute/durable-seal.patch",
     "examples/enroute-local.toml",
 )
 # Windows gets the client only (ADR-0030): the server's private-file checks
@@ -59,6 +66,47 @@ def contents(target: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
     if is_windows(target):
         return WINDOWS_BINARIES, WINDOWS_FILES
     return BINARIES, FILES
+
+
+def notices(target: str) -> tuple[str, ...]:
+    """Name the generated files, one pair for each Cargo workspace."""
+    names = ("ellinden",) if is_windows(target) else ("ellinden", "enroute")
+    return tuple(f"{name}{suffix}" for name in names
+                 for suffix in (".txt", "-rust.html"))
+
+
+def about(target: str, revision: str) -> str:
+    """State the license and source of every binary in the archive."""
+    workspace = tomllib.loads(
+        (ROOT / "Cargo.toml").read_text())["workspace"]["package"]
+    suffix = ".exe" if is_windows(target) else ""
+    text = f"""Ellinden {workspace["version"]} for {target}
+
+{"" if suffix else "bin/ellinden and "}bin/ellinden-cli{suffix} {"is" if suffix else "are"} licensed under the Apache License,
+Version 2.0 (LICENSE-APACHE), and built from
+{workspace["repository"]} at commit
+{revision}.
+"""
+    if not suffix:
+        pin = tomllib.loads((ROOT / "vendor/enroute/manifest.toml").read_text())
+        text += f"""
+bin/enroute is Enroute as modified by the Ellinden project, version
+{pin["version"]}, licensed under the Apache License, Version 2.0
+(vendor/enroute/LICENSE and vendor/enroute/NOTICE). It is not an upstream
+release. vendor/enroute/durable-seal.patch is the whole change to upstream
+commit {pin["upstream_commit"]};
+vendor/enroute/README.md describes it. bin/ellinden also contains files copied
+from this modified Enroute, which the same NOTICE covers.
+"""
+    else:
+        text += """
+It also contains the C runtime of Microsoft's Visual Studio build tools, which
+is under Microsoft's license terms.
+"""
+    return text + """
+The binaries also contain third-party crates and the Rust standard library.
+Their licenses and notices are in licenses/.
+"""
 
 
 def executable(name: str, target: str) -> str:
@@ -104,13 +152,21 @@ def static_crt(target: str) -> list[str]:
 
 def build(target: str, images: dict[str, str] | None) -> None:
     binaries, _ = contents(target)
-    steps: list[tuple[str, Path, list[str]]] = [(
+    packages = [] if is_windows(target) else ["--package", "ellinden-server"]
+    packages += ["--package", "ellinden-cli"]
+    shutil.rmtree(NOTICES, ignore_errors=True)
+
+    def write_notices(name: str, *selected: str) -> list[str]:
+        # In the build's own container, whose crate sources are the ones built.
+        return ["python3" if images else sys.executable,
+                str(ROOT / "scripts/third_party_notices.py"), "--name", name,
+                "--target", target, *selected, "--output", str(NOTICES)]
+
+    steps: list[tuple[str, Path, list[str], list[str]]] = [(
         "ellinden", ROOT,
-        ["cargo", "build", "--locked", "--release",
-         *(["-p", "ellinden-cli"] if is_windows(target)
-           else ["-p", "ellinden-server", "-p", "ellinden-cli"]),
-         "--bins", "--target", target, "--target-dir", str(ROOT / "target"),
+        ["cargo", "build", "--locked", "--release", *packages, "--bins", "--target", target, "--target-dir", str(ROOT / "target"),
          *static_crt(target)],
+        write_notices("ellinden", *packages),
     )]
     if "enroute" in binaries:
         subprocess.run(
@@ -123,12 +179,18 @@ def build(target: str, images: dict[str, str] | None) -> None:
             "enroute", ENROUTE,
             ["cargo", "build", "--locked", "--release", "--bin", "enroute",
              "--target", target, "--target-dir", str(ENROUTE / "target")],
+            write_notices("enroute", "--package", "enroute"),
         ))
     try:
-        for toolchain, directory, command in steps:
+        for toolchain, directory, *commands in steps:
             if images:
-                command = in_container(images[toolchain], directory, command)
-            subprocess.run(command, cwd=directory, check=True)
+                # The pinned rust images have python3 through Mercurial.
+                script = " && ".join(
+                    ["command -v python3", *map(shlex.join, commands)])
+                commands = [in_container(
+                    images[toolchain], directory, ["sh", "-c", script])]
+            for command in commands:
+                subprocess.run(command, cwd=directory, check=True)
     finally:
         if images:
             # The containers ran as root under rootful Docker; hand the build
@@ -240,7 +302,7 @@ def check_windows_binary(path: Path) -> None:
                          "configuration replaces the packaging flags")
 
 
-def verify_bundle(directory: Path, target: str) -> None:
+def verify_bundle(directory: Path, target: str, revision: str) -> None:
     directory = directory.resolve()
     binaries, files = contents(target)
     workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())
@@ -261,13 +323,24 @@ def verify_bundle(directory: Path, target: str) -> None:
     for name in files:
         if (directory / name).read_bytes() != (ROOT / name).read_bytes():
             raise ValueError(f"Archive member differs from checkout: {name}")
+    if (directory / "ABOUT.txt").read_text() != about(target, revision):
+        raise ValueError("ABOUT.txt does not describe this build")
+    for name in notices(target):
+        content = (directory / "licenses" / name).read_bytes()
+        if name.endswith(".txt"):
+            expected = third_party_notices.title(
+                name.removesuffix(".txt"), target).encode() + b"\n"
+        else:
+            expected = b"<!DOCTYPE html>"
+        if not content.startswith(expected):
+            raise ValueError(f"Unexpected notices: licenses/{name}")
 
 
 def source_revision(checkout: Path) -> str:
     inputs = [
         "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo", "crates",
         "Dockerfile", "vendor/enroute", "scripts/package_self_host.py",
-        "scripts/prepare_enroute.py", *FILES,
+        "scripts/prepare_enroute.py", "scripts/third_party_notices.py", *FILES,
     ]
     if subprocess.check_output(
         ["git", "status", "--porcelain", "--untracked-files=all", "--", *inputs],
@@ -326,7 +399,13 @@ def package(output: Path, build_in_container: bool = False) -> Path:
         require_regular_files([ROOT / path for path in files], ROOT)
         members = {
             f"{name}/bin/{path.name}": path for path in built.values()
-        } | {f"{name}/{path}": ROOT / path for path in files}
+        } | {f"{name}/{path}": ROOT / path for path in files} | {
+            f"{name}/licenses/{path}": NOTICES / path
+            for path in notices(target)
+        } | {f"{name}/ABOUT.txt": staging / "ABOUT.txt"}
+        (staging / "ABOUT.txt").write_text(
+            about(target, revision), newline="\n")
+        require_regular_files([NOTICES / path for path in notices(target)])
         if is_windows(target):
             write_zip(archive, members)
             # Only this process's explicit list of files went into the archive.
@@ -336,7 +415,7 @@ def package(output: Path, build_in_container: bool = False) -> Path:
             write_tar(archive, members)
             with tarfile.open(archive, "r:gz") as bundle:
                 bundle.extractall(staging, filter="data")
-        verify_bundle(staging / name, target)
+        verify_bundle(staging / name, target, revision)
         with archive.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         if source_revision(ROOT) != revision:

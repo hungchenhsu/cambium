@@ -9,6 +9,7 @@
 !vendor/enroute/**
 !scripts
 !scripts/prepare_enroute.py
+!scripts/third_party_notices.py
 !deploy
 !deploy/**
 !LICENSE-APACHE
