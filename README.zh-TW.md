@@ -14,7 +14,7 @@ Ellinden 是開源、以 agent 為主要使用者的 git repo 管理層。agent 
 docker compose up --build -d --wait
 ```
 
-[Quickstart](docs/quickstart.md) 會建立租戶，並執行 MCP agent：不 checkout 就寫入、讓實驗分支到期、驗證儲存回收，再 clone 保留下來的 commit。只有 API 與 Git 會發布到主機的 loopback port。目前尚未發布 container images；指令會從釘選的原始碼建置。
+[Quickstart](docs/quickstart.md) 會建立租戶，並執行 MCP agent：不 checkout 就寫入、讓實驗分支到期、驗證儲存回收，再 clone 保留下來的 commit。只有 API 與 Git 會發布到主機的 loopback port。這個指令會從釘選的原始碼建置。預覽版發布後會列在 [Releases 頁面](https://github.com/hungchenhsu/ellinden/releases)，其中的 Compose 檔改用已發布的 image，並以 digest 指定版本。
 
 已經在用程式碼託管平台了嗎？請見[如何將 agent 的 commit 交給 Gitea 供人審查](docs/gitea-handoff.md)。
 

@@ -127,14 +127,17 @@ Before any archive or image is distributed, it also needs:
   about 350 MB in December 2026. The images contain no Git.
 - [ ] Reproducible binaries, so a third party can recompute the digest. A
   pre-alpha preview may ship without them (ADR-0030).
-- [ ] The repository settings that ADR-0030 lists, checked and recorded.
-- [ ] The release's Compose file started on Docker Desktop for Windows, and the
+- [x] The repository settings that ADR-0030 lists, checked and recorded in
+  [releasing.md](releasing.md#repository-settings).
+- [x] The release's Compose file started on Docker Desktop for Windows, and the
   native Windows CLI creating and reading a repository against it, or release
-  notes that say the Windows path is untested (ADR-0030).
-- [ ] Documents that say nothing is published yet updated: `SECURITY.md`, the
+  notes that say the Windows path is untested (ADR-0030). They say so for
+  `0.1.0-pre-alpha.1`.
+- [x] Documents that say nothing is published yet updated: `SECURITY.md`, the
   repository map in `CLAUDE.md`, the published-images note in `ROADMAP.md`,
   both READMEs and the quickstart. The READMEs and the quickstart point at
-  images by digest (ADR-0030).
-- [ ] For a pre-alpha preview: release notes that carry the statements
+  the release's Compose file, which names the images by digest (ADR-0030); the
+  digests exist only after publication.
+- [x] For a pre-alpha preview: release notes that carry the statements
   [ADR-0028](adr/0028-preview-before-moves.md) and
   [ADR-0029](adr/0029-defer-trademark-searches.md) require.

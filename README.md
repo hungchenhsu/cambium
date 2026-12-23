@@ -17,7 +17,9 @@ docker compose up --build -d --wait
 The [quickstart](docs/quickstart.md) creates a tenant and runs an MCP agent that
 writes without a checkout, expires a scratch branch, verifies reclamation, and
 clones the surviving commit. Only API and Git ports are published, on loopback.
-There are no published container images yet; the command builds pinned sources.
+The command builds pinned sources. Once a preview is on the
+[releases page](https://github.com/hungchenhsu/ellinden/releases), its Compose file
+runs the published images by digest instead.
 
 Already running a forge? See how to [hand agent commits to Gitea for human review](docs/gitea-handoff.md).
 

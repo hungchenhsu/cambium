@@ -19,6 +19,7 @@ on:
         value: ${{ jobs.assemble.outputs.sums-sha256 }}
   pull_request:
     paths:
+      - Cargo.toml # sets the version
       - .github/workflows/release-build.yml
       - .github/actions/**
       - scripts/debian_sources.sh
