@@ -1,4 +1,4 @@
-# Enroute 0.3.0-ellinden.2
+# Enroute 0.3.0-ellinden.3
 
 This directory distributes an Apache-2.0 patch to
 [Enroute 0.3.0](https://github.com/enroute-sh/enroute/tree/bc0dc6efce9cbbce9a5368e594a9b28f18a12d40).
@@ -30,6 +30,16 @@ Enroute's own `rust-toolchain.toml` pins Rust 1.98.1. Run Cargo from that direct
 to use the upstream pin; Ellinden's workspace uses its own toolchain. From the
 Ellinden root, `python3 scripts/prepare_enroute.py --verify` checks an existing
 prepared source tree. Ignored build output under `target/` is allowed.
+
+## Dependency updates
+
+The patch also moves crates in Enroute's `Cargo.lock` to releases that fix
+published RustSec advisories, within the version ranges upstream already
+allows. No upstream source changes for this. The newer `rustls` offers the
+hybrid `X25519MLKEM768` key exchange first when Enroute connects to a store over
+TLS, so its first message is larger than before. One advisory remains and is in the
+[technical debt register](../../docs/TECH_DEBT_REGISTER.md): `protobuf` 2.28.0,
+which the `raft-engine` revision pinned by upstream requires.
 
 ## Contract
 

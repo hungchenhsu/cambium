@@ -1,7 +1,7 @@
 upstream_url = "https://github.com/enroute-sh/enroute.git"
 upstream_commit = "bc0dc6efce9cbbce9a5368e594a9b28f18a12d40"
-version = "0.3.0-ellinden.2"
-patch_sha256 = "5985288d487f4fa42f15c6211e69246b6905aefc94e96625d80037efaf778f1d"
+version = "0.3.0-ellinden.3"
+patch_sha256 = "685ea4f31093f80873d0748758d3d699ec866bc8846467bee1e2c59eefb7ccc6"
 
 [copied_sources."signature.rs"]
 source = "crates/api/signature/src/lib.rs"
