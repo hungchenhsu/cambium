@@ -34,15 +34,16 @@ the revision it was built from. It checks the inputs and revision again before
 installing the verified archive. Its top-level directory includes:
 
 - `bin/ellinden`, `bin/ellinden-cli` and `bin/enroute`.
-- The Ellinden license (`LICENSE-APACHE`), the Enroute license and NOTICE, and
-  the backend source and patch pins in `vendor/enroute/manifest.toml`.
+- `ABOUT.txt`, which states the license, version and source commit of each
+  binary.
+- The Ellinden license (`LICENSE-APACHE`), and in `vendor/enroute/` the Enroute
+  license, NOTICE, patch, description of the changes and source pins.
+- `licenses/`, the notices described [below](#third-party-notices).
 - `examples/enroute-local.toml`, the configuration for the signed backend.
 
-This is not yet a complete set of distribution notices; see
-[Before distribution](#before-distribution).
-
-On Windows the script builds `ellinden-cli` only and packs `bin/ellinden-cli.exe`
-and `LICENSE-APACHE` into `ellinden-<version>-<target>.zip`. The server runs
+On Windows the script builds `ellinden-cli` only and packs `bin/ellinden-cli.exe`,
+`ABOUT.txt`, `LICENSE-APACHE` and its `licenses/` into
+`ellinden-<version>-<target>.zip`. The server runs
 from the container images there (ADR-0030). The C runtime is linked into the
 client, so it runs without the Visual C++ Redistributable. The script passes
 that flag through Cargo's `--config`, which a `RUSTFLAGS` variable overrides.
@@ -64,6 +65,27 @@ files only: environment variables such as `RUSTFLAGS`, a personal Cargo
 configuration or ignored files can still change the binaries, so treat a
 locally built archive as evidence for its revision, not as the authoritative
 build of it.
+
+## Third-party notices
+
+[third_party_notices.py](../scripts/third_party_notices.py) runs after each
+build, in the same container or on the same machine, and reads the crate
+sources that were just built. For each Cargo workspace it writes:
+
+- `<name>.txt`: every third-party crate in the build for that target, build
+  dependencies included, and then each distinct license, copyright and notice
+  file those crates ship, copied word for word.
+- `<name>-rust.html`: the Rust toolchain's own notices for the standard library.
+
+A crate without its own license text stops the build. Find the text, then add
+the crate to `REVIEWED` in the script. Which licenses are allowed is a separate
+check ([ADR-0024](adr/0024-apache-only-licensing.md),
+[ADR-0031](adr/0031-third-party-licenses-in-releases.md)).
+
+The images hold the same files in `/usr/share/licenses/third-party/`. Their
+build also stops if a Debian package has no `copyright` file in
+`/usr/share/doc`, and lists the installed packages with their source packages
+and versions in `/usr/share/licenses/debian-packages.tsv`.
 
 ## Container images
 
@@ -89,12 +111,14 @@ release checklist remains open.
 
 Before any archive or image is distributed, it also needs:
 
-- [ ] License texts and copyright notices for the third-party crates linked
+- [x] License texts and copyright notices for the third-party crates linked
   into each binary, Enroute's included.
-- [ ] A statement that `ellinden` and `ellinden-cli` are Apache-2.0
+- [x] A statement that `ellinden` and `ellinden-cli` are Apache-2.0
   ([ADR-0024](adr/0024-apache-only-licensing.md)), with the source revision
-  they were built from.
-- [ ] Enroute's modification notice and patch (`vendor/enroute/README.md` and
+  they were built from, in each archive.
+- [ ] The same statement for the images: the license file is in them, and the
+  publish workflow records the revision in a label.
+- [x] Enroute's modification notice and patch (`vendor/enroute/README.md` and
   the pinned patch), as Apache-2.0 §4 requires for a modified work.
 - [ ] For images: the notices of the Debian packages, and the corresponding
   source of those under the GPL or LGPL. The images contain no Git.

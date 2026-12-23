@@ -7,6 +7,8 @@ on:
       - scripts/package_self_host.py
       - scripts/tests/test_package_self_host.py
       - scripts/prepare_enroute.py
+      - scripts/third_party_notices.py
+      - scripts/tests/test_third_party_notices.py
       - examples/enroute-local.toml
       - Dockerfile
       - .gitattributes
@@ -24,6 +26,8 @@ on:
       - scripts/package_self_host.py
       - scripts/tests/test_package_self_host.py
       - scripts/prepare_enroute.py
+      - scripts/third_party_notices.py
+      - scripts/tests/test_third_party_notices.py
       - examples/enroute-local.toml
       - Dockerfile
       - .gitattributes
