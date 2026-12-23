@@ -4,8 +4,8 @@ Run it in Enroute's checkout after `cargo fetch --locked`:
 
   python3 scripts/root_certificates.py OUTPUT_DIR
 
-Enroute reads the system's root certificates when it connects to an object
-store, and the image has no system. They come from the webpki-root-certs crate
+Enroute reads the system's root certificates when it opens a TLS connection,
+such as to an object store, and the image has no system. They come from the webpki-root-certs crate
 at the version and checksum in Enroute's Cargo.lock, although Enroute itself
 does not link that crate on Linux. OUTPUT_DIR gets ca-certificates.crt and the
 crate's license, CDLA-Permissive-2.0 (ADR-0033).

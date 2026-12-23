@@ -209,7 +209,8 @@ ran once, with release builds:
 
 These checks used the earlier Debian-based images. The current ones
 ([ADR-0033](adr/0033-minimal-container-images.md)) have not been run with a
-bucket.
+bucket. On 2026-12-23 the current Enroute image reached AWS S3 over TLS with its
+own root certificates, and S3 refused the made-up access key.
 
 Not tested:
 

@@ -28,10 +28,8 @@ fn status(address: &str, path: &str) -> Result<String> {
     let mut stream = TcpStream::connect_timeout(&address.parse()?, TIMEOUT)?;
     stream.set_read_timeout(Some(TIMEOUT))?;
     stream.set_write_timeout(Some(TIMEOUT))?;
-    write!(
-        stream,
-        "GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"
-    )?;
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes())?;
     // "HTTP/1.1 401" is all that is needed.
     let mut start = [0; 12];
     stream.read_exact(&mut start)?;
@@ -48,27 +46,35 @@ mod tests {
 
     use super::*;
 
-    fn answer(response: &'static str) -> String {
+    /// Whether a server that sends `response` counts as healthy.
+    fn healthy(response: &str) -> bool {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap().to_string();
-        thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut request = [0; 1024];
-            let length = stream.read(&mut request).unwrap();
-            assert!(request[..length].starts_with(b"GET /mcp HTTP/1.1\r\n"));
-            stream.write_all(response.as_bytes()).unwrap();
-        });
-        address
+        thread::scope(|scope| {
+            let server = scope.spawn(|| {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    let mut byte = [0];
+                    stream.read_exact(&mut byte).unwrap();
+                    request.push(byte[0]);
+                }
+                stream.write_all(response.as_bytes()).unwrap();
+                request
+            });
+            let healthy = requires_a_token(&address);
+            let request = server.join().unwrap();
+            assert!(request.starts_with(b"GET /mcp HTTP/1.1\r\n"));
+            healthy
+        })
     }
 
     #[test]
     fn only_a_401_response_is_healthy() {
-        assert!(requires_a_token(&answer(
-            "HTTP/1.1 401 Unauthorized\r\n\r\n"
-        )));
-        assert!(!requires_a_token(&answer("HTTP/1.1 200 OK\r\n\r\n")));
-        assert!(!requires_a_token(&answer("HTTP/1.1 503 \r\n\r\n")));
-        assert!(!requires_a_token(&answer("HTTP")));
+        assert!(healthy("HTTP/1.1 401 Unauthorized\r\n\r\n"));
+        assert!(!healthy("HTTP/1.1 200 OK\r\n\r\n"));
+        assert!(!healthy("HTTP/1.1 503 \r\n\r\n"));
+        assert!(!healthy("HTTP"));
     }
 
     #[test]

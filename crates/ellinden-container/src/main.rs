@@ -3,8 +3,8 @@
 //! volumes, starts Enroute with the hook key, answers health checks, and
 //! streams a volume to and from `scripts/compose_backup.py`.
 //!
-//! It is not a public interface. The Compose file and the scripts of the same
-//! revision are its only callers.
+//! It is not a stable interface: it serves the Compose file, scripts and
+//! documents of its own revision.
 
 mod initialize;
 mod probe;

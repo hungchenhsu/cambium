@@ -22,13 +22,14 @@ Everything committed to this repository is in English: code, comments, documenta
 - `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`: community policies.
 - `docs/TECH_DEBT_REGISTER.md`: known gaps and deferred work, each with what closes it.
 - `.github/`: issue and pull request templates, `CODEOWNERS`, and the DCO workflow.
-- `crates/`: protocol, backend contracts, conformance fixtures, SQLite store, Enroute adapter, and shared operations. Layout and boundaries: `docs/development.md`.
+- `crates/`: protocol, backend contracts, conformance fixtures, SQLite store, Enroute adapter, shared operations, and the helper inside the container images. Layout and boundaries: `docs/development.md`.
 - `compose.yaml`, `Dockerfile`, `deploy/`, and `docs/quickstart.md`: local container deployment; `examples/agent-loop.py` and `scripts/verify_compose.py` verify the agent loop and network/storage boundaries.
 - `docs/releasing.md`, `release/`, `.github/workflows/release-build.yml`, and `.github/workflows/publish.yml`: how a preview is built, approved and published, its release notes, and the list of abandoned versions.
 - `docs/object-storage.md`: keeping Enroute's objects in an S3-compatible bucket, and what was tested.
 - `examples/gitea-handoff/`: local demo that hands agent commits from Ellinden to a Gitea pull request; run end to end by hand, not covered by CI.
 - `docs/gitea-handoff.md`: using Ellinden alongside an existing forge, and the handoff's limits.
 - `scripts/check_licenses.py`, `deny.toml`, `deny-enroute.toml`: the workspace license rule, and the license and advisory policies for the workspace and for the Enroute that releases ship.
+- `scripts/root_certificates.py`: the root certificates in the Enroute image (ADR-0033).
 - `scripts/third_party_notices.py`: license texts and notices of the crates in each release binary.
 - `scripts/package_self_host.py` and `docs/self-host-packaging.md`: the native self-host archives, checked in CI and attached to releases.
 - `LICENSE-APACHE`: the verbatim license text. Never edit it. Everything in the repository is Apache-2.0, except third-party files that carry their own notice (ADR-0024).
