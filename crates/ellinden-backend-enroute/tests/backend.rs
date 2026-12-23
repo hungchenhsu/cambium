@@ -185,6 +185,29 @@ async fn real_backend_lifecycle_cas_copy_and_seal() {
             Some(RefRejection::InvalidName)
         ]
     );
+    // Enroute keeps the branch that HEAD names, whatever the expectation.
+    let main = "refs/heads/main";
+    for expected in [
+        RefExpectation::Any,
+        RefExpectation::At(second.commit_id.clone()),
+    ] {
+        let update = RefUpdate {
+            name: main.into(),
+            expected,
+            new: None,
+        };
+        let kept = backend.update_refs(&source, &[update]).await.unwrap();
+        assert_eq!(kept[0].rejection, Some(RefRejection::DefaultBranch));
+    }
+    assert_eq!(
+        backend
+            .list_refs(&source, &[main.into()])
+            .await
+            .unwrap()
+            .refs
+            .len(),
+        1
+    );
     backend
         .create_repository(&destination, "refs/heads/main")
         .await

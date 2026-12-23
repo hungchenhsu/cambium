@@ -50,6 +50,10 @@ Choose `ttl_seconds` below the parent's remaining lifetime; for example, delegat
 1800 seconds from a freshly bootstrapped one-hour token. An omitted lifetime is
 3600 seconds and is rejected when the parent has less than that remaining.
 
+`create_ephemeral_branch` refuses the repository's default branch with
+`invalid_request`: Git does not delete the branch that `HEAD` names, so it could
+not expire.
+
 ## Write and read
 
 `write_changeset` accepts puts and deletes. A put contains `action: "put"`, a

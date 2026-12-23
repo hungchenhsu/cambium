@@ -13,12 +13,12 @@ cannot lose.
 
 | Place | Holds | With an S3 bucket |
 | --- | --- | --- |
-| Bucket | Repository layers, checkpoints of repository state, and the registry nodes use to find each other | In the object store |
+| Bucket | Repository layers, small records for cleaning them up, and the list of members that nodes use to find each other | In the object store |
 | `node.data_dir` | Enroute's replicated log and node state | Still on a local disk that must persist |
 | Ellinden metadata store | Tenants, tokens, repository and generation mapping, keys | Unchanged |
 
 Moving to a bucket does not make the node disk disposable. Enroute's own
-[storage documentation](https://github.com/enroute-sh/enroute/blob/bc0dc6efce9cbbce9a5368e594a9b28f18a12d40/docs/operate/storage-backends.md)
+[storage documentation](https://github.com/enroute-sh/enroute/blob/b21941e7664c0c88ff97c6aeb989d13c132f32f9/docs/operate/storage-backends.md)
 says a node that loses `data_dir` starts again as a new node and does not
 recover its old identity. Ellinden has not tested recovering a deployment from
 the bucket alone, so keep the node disk on persistent storage and back it up.
@@ -161,9 +161,9 @@ generation's layer objects from the bucket. With Enroute's defaults the sweep
 runs every hour and keeps an unnamed layer for six hours, so storage is
 returned hours after compaction, not at once.
 
-After the sweep, a few small objects of the old generation remain under the
-prefix (`epochs`, `maintainer`, `state`, and a marker under `trash/`). In the
-test they totalled about 310 bytes for the one old generation.
+After the sweep, a marker of the old generation remains under `data/trash/`. If
+Enroute had replaced layers in that generation, a small `sweep` record remains
+under `data/repos/` too.
 
 ## Backup
 
@@ -184,6 +184,10 @@ sequence follows from the rule in the backup guide that both parts must match;
 it has not been tested with a bucket.
 
 ## What was tested
+
+**These checks were made with Enroute 0.3.0.** The pinned Enroute is now 0.4.2
+([ADR-0034](adr/0034-enroute-0-4-2.md)), which stores its objects in another
+format. It has not been run with a bucket.
 
 On 2026-12-11, with the pinned Enroute `0.3.0-cambium.2` (the same code as
 `0.3.0-ellinden.2` under its code-name label), one node, and
@@ -207,13 +211,14 @@ ran once, with release builds:
   with credentials only in the environment, and failed as described above with
   a wrong secret and with none.
 
-These checks used the earlier Debian-based images. The current ones
-([ADR-0033](adr/0033-minimal-container-images.md)) have not been run with a
-bucket. On 2026-12-23 the current Enroute image reached AWS S3 over TLS with its
-own root certificates, and S3 refused the made-up access key.
+These checks used the earlier Debian-based images. On 2026-12-23 the first Enroute
+image without a distribution ([ADR-0033](adr/0033-minimal-container-images.md)),
+still with Enroute 0.3.0, reached AWS S3 over TLS with its own root certificates,
+and S3 refused the made-up access key.
 
 Not tested:
 
+- The pinned Enroute 0.4.2 with any bucket.
 - AWS S3 itself and other providers, TLS endpoints, and workload credentials.
 - Whether the service enforces conditional writes.
 - The `gs://` and `az://` stores that Enroute also accepts.

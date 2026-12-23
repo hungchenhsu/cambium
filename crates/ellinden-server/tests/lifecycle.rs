@@ -310,6 +310,9 @@ async fn ephemeral_ownership_survives_lost_replies_expiry_and_name_reuse() {
     for ttl in [0, 7 * 86400 + 1] {
         error(call(&app, token, "create_ephemeral_branch", json!({"repository_id": repo, "name": "invalid", "start_commit": first, "ttl_seconds": ttl})).await, "invalid_request");
     }
+    for name in ["main", "refs/heads/main"] {
+        error(call(&app, token, "create_ephemeral_branch", json!({"repository_id": repo, "name": name, "start_commit": first, "ttl_seconds": 60})).await, "invalid_request");
+    }
     for race in [false, true] {
         let name = if race { "permanent-racer" } else { "owned" };
         let input = json!({"repository_id": repo, "name": name, "start_commit": first, "ttl_seconds": 2, "idempotency_key": name});
@@ -1896,7 +1899,7 @@ async fn an_all_ephemeral_repository_compacts_to_an_empty_generation() {
             &app,
             &secret,
             "create_ephemeral_branch",
-            json!({"repository_id": repo, "name": "main", "start_commit": seed, "ttl_seconds": 1}),
+            json!({"repository_id": repo, "name": "only", "start_commit": seed, "ttl_seconds": 1}),
         )
         .await,
     );
@@ -1978,6 +1981,7 @@ async fn failed_verification_aborts_and_repository_deletion_waits_for_copy() {
         .clone();
     let repository: RepositoryId = serde_json::from_value(repo.clone()).unwrap();
     let base = success(call(&app, &secret, "write_changeset", json!({"repository_id": repo, "message": "base", "changes": [{"action": "put", "path": "base", "contents": "retained"}]})).await)["commit_id"].clone();
+    success(call(&app, &secret, "write_changeset", json!({"repository_id": repo, "branch": "extra", "message": "extra", "changes": [{"action": "put", "path": "extra", "contents": "retained"}]})).await);
     success(
         call(
             &app,
@@ -2002,17 +2006,18 @@ async fn failed_verification_aborts_and_repository_deletion_waits_for_copy() {
     let destination: BackendRepositoryId = format!("{}/{}/g2", principal.tenant_id, repository)
         .try_into()
         .unwrap();
-    backend
+    let removed = backend
         .update_refs(
             &destination,
             &[RefUpdate {
-                name: "refs/heads/main".into(),
+                name: "refs/heads/extra".into(),
                 expected: RefExpectation::Any,
                 new: None,
             }],
         )
         .await
         .unwrap();
+    assert_eq!(removed[0].rejection, None);
     assert!(app.run_lifecycle_once().await.is_err());
     app.run_lifecycle_once().await.unwrap();
     let current = store

@@ -28,7 +28,7 @@ impl Server {
         let path = self
             ._directory
             .path()
-            .join("objects/repos")
+            .join("objects/data/repos")
             .join(repository)
             .join("layers");
         std::fs::read_dir(path)
@@ -53,6 +53,17 @@ impl Server {
     }
 
     pub async fn start_with_options(hooks: Option<(&str, &str)>, short_sweep: bool) -> Self {
+        // Another process can take a port between choosing it and Enroute binding it.
+        for _ in 0..5 {
+            if let Some(server) = Self::try_start(hooks, short_sweep).await {
+                return server;
+            }
+        }
+        panic!("Enroute exited before readiness five times");
+    }
+
+    /// `None` when Enroute exits before it is ready.
+    async fn try_start(hooks: Option<(&str, &str)>, short_sweep: bool) -> Option<Self> {
         let binary =
             std::env::var("ENROUTE_BIN").expect("ENROUTE_BIN must name the patched binary");
         let directory = tempfile::tempdir().unwrap();
@@ -93,18 +104,17 @@ impl Server {
             .unwrap();
         for _ in 0..100 {
             if let Ok(backend) = EnrouteBackend::connect(&api, &git, None).await {
-                return Self {
+                return Some(Self {
                     child,
                     _directory: directory,
                     git,
                     api,
                     backend,
-                };
+                });
             }
-            assert!(
-                child.try_wait().unwrap().is_none(),
-                "Enroute exited before readiness"
-            );
+            if child.try_wait().unwrap().is_some() {
+                return None;
+            }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         let _ = child.kill();

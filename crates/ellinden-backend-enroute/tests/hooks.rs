@@ -238,12 +238,14 @@ async fn hooks_reject_untrusted_bytes_before_policy_and_preserve_all_four_calls(
             actor: "identity-id".into(),
             commands: commands(),
             context: b"context".to_vec(),
+            push_options: vec!["ci.skip".into()],
         }),
         wire::hook_request::Call::PostReceive(wire::PostReceiveRequest {
             repo: repo(),
             actor: "identity-id".into(),
             commands: commands(),
             context: b"context".to_vec(),
+            push_options: vec!["ci.skip".into()],
         }),
     ];
     for call in calls {
@@ -298,6 +300,7 @@ async fn hooks_reject_untrusted_bytes_before_policy_and_preserve_all_four_calls(
             actor: "identity-id".into(),
             commands: commands()[..1].to_vec(),
             context: b"context".to_vec(),
+            push_options: vec!["ci.skip".into()],
         }),
     );
     assert!(matches!(

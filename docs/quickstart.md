@@ -105,7 +105,7 @@ and rescue refs intentionally keep the objects they reach.
 
 ```sh
 docker compose logs --tail 30 ellinden enroute
-docker compose exec -T enroute ellinden-container list /var/lib/enroute/objects/repos \
+docker compose exec -T enroute ellinden-container list /var/lib/enroute/objects/data/repos \
   | grep '\.layer$'
 ```
 

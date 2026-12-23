@@ -17,6 +17,8 @@ Built from commit {{REVISION}}. The [technical debt register](https://github.com
 - The server does not run natively on Windows; use the Compose file there. **The Windows path is untested:** this release's Compose file has not been started on Docker Desktop for Windows, and the client has not been used against it.
 - The macOS archive has not been tested on the oldest macOS version that it targets. The macOS and Windows programs are not signed, so the system may warn you before it runs them.
 - No crate is published for this preview.
+- To run the server without Docker for longer than a trial, use a supervisor, such as systemd with `Restart=on-failure`: Enroute exits when its consensus engine fails, and recovers by starting again.
+- `git push` cannot delete a repository's default branch.
 
 ## Container images
 

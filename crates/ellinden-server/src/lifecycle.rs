@@ -80,6 +80,13 @@ impl App {
                 if repository.fenced {
                     return Err(ApiError::new(ErrorCode::RepositoryBusy));
                 }
+                // Git does not delete the branch HEAD names, so it could not expire.
+                if creation.name == repository.default_branch {
+                    return Err(ApiError::invalid(
+                        "name",
+                        "The default branch cannot be ephemeral",
+                    ));
+                }
                 let id = backend_id(&repository)?;
                 let object = self
                     .backend_for(&id)
@@ -394,6 +401,12 @@ impl App {
             .await
             .map_err(backend_error)?;
         if results.len() != 1 || results[0].rejection.is_some() {
+            // An unconditional delete has no expected refusal, so a retry may not help.
+            eprintln!(
+                "ellinden: the backend refused to delete an expired branch in {} ({:?})",
+                repository.id,
+                results.first().and_then(|result| result.rejection),
+            );
             return Err(ApiError::new(ErrorCode::RepositoryBusy));
         }
         Ok(())

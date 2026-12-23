@@ -55,7 +55,8 @@ Windows a binary that needs a Visual C++ runtime DLL. CI builds
 on Linux x86_64 and arm64, macOS arm64 and Windows x86_64, each for its native
 runner. A self-host still needs the Git version in the
 [local deployment guide](local-development.md) and the runtime libraries for
-that build. To run the guide from an extracted archive, use `bin/ellinden`
+that build, and a supervisor that starts Enroute again when it exits with an error.
+To run the guide from an extracted archive, use `bin/ellinden`
 and `bin/enroute` wherever it references build output.
 
 Archive members carry no owner names, IDs or timestamps and have fixed modes, but the binaries
