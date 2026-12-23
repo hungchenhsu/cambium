@@ -3,9 +3,9 @@
 The [packaging workflow](../.github/workflows/package.yml) builds candidate
 native archives when a pull request or a push to `main` changes a packaging
 input, and can be started by hand. It runs with a read-only repository token
-and checkout credential persistence disabled. There is no publish job, tag
-trigger, cache or uploaded artifact. The runners discard the candidate
-packages after the checks finish.
+and checkout credential persistence disabled, and the runners discard the
+candidate packages after the checks finish. Releases are built by a separate
+workflow; see [releasing.md](releasing.md).
 
 ## Native archives
 
@@ -116,12 +116,15 @@ Before any archive or image is distributed, it also needs:
 - [x] A statement that `ellinden` and `ellinden-cli` are Apache-2.0
   ([ADR-0024](adr/0024-apache-only-licensing.md)), with the source revision
   they were built from, in each archive.
-- [ ] The same statement for the images: the license file is in them, and the
-  publish workflow records the revision in a label.
+- [x] The same statement for the images: the license file is in them, and the
+  release build records the revision in a label.
 - [x] Enroute's modification notice and patch (`vendor/enroute/README.md` and
   the pinned patch), as Apache-2.0 §4 requires for a modified work.
-- [ ] For images: the notices of the Debian packages, and the corresponding
-  source of those under the GPL or LGPL. The images contain no Git.
+- [x] For images: the notices of the Debian packages, and the source that
+  [ADR-0031](adr/0031-third-party-licenses-in-releases.md) requires. The release
+  build attaches the source of every Debian package in the images, including
+  those that updates replaced in the base layer, which was
+  about 350 MB in December 2026. The images contain no Git.
 - [ ] Reproducible binaries, so a third party can recompute the digest. A
   pre-alpha preview may ship without them (ADR-0030).
 - [ ] The repository settings that ADR-0030 lists, checked and recorded.

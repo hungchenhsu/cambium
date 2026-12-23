@@ -1,0 +1,4 @@
+# Preview versions whose publication stopped partway (ADR-0030). The publish
+# workflow refuses them, and the next release's notes name them. Never remove
+# a line. One version on each line, then the date and a short reason:
+# 0.1.0-pre-alpha.2 2027-01-10 the publish job failed after it pushed the images

@@ -24,6 +24,7 @@ Everything committed to this repository is in English: code, comments, documenta
 - `.github/`: issue and pull request templates, `CODEOWNERS`, and the DCO workflow.
 - `crates/`: protocol, backend contracts, conformance fixtures, SQLite store, Enroute adapter, and shared operations. Layout and boundaries: `docs/development.md`.
 - `compose.yaml`, `Dockerfile`, `deploy/`, and `docs/quickstart.md`: local container deployment; `examples/agent-loop.py` and `scripts/verify_compose.py` verify the agent loop and network/storage boundaries.
+- `docs/releasing.md`, `release/`, `.github/workflows/release-build.yml`, and `.github/workflows/publish.yml`: how a preview is built, approved and published, its release notes, and the list of abandoned versions.
 - `docs/object-storage.md`: keeping Enroute's objects in an S3-compatible bucket, and what was tested.
 - `examples/gitea-handoff/`: local demo that hands agent commits from Ellinden to a Gitea pull request; run end to end by hand, not covered by CI.
 - `docs/gitea-handoff.md`: using Ellinden alongside an existing forge, and the handoff's limits.

@@ -15,7 +15,7 @@ When unsure, anything that could make written data unreadable, let one tenant re
 
 ## 2. Verification commands
 
-The workspace pins Rust 1.99.1 and cargo-deny 0.20.2. CI includes the DCO workflow, Rust checks, the license policy, the Postgres store suite, the Compose end-to-end test, the Enroute patch check, and the packaging checks; only the Compose, Enroute, and packaging workflows have path filters. See `docs/development.md` for prerequisites and evidence boundaries.
+The workspace pins Rust 1.99.1 and cargo-deny 0.20.2. CI includes the DCO workflow, Rust checks, the license policy, the Postgres store suite, the Compose end-to-end test, the Enroute patch check, and the packaging checks; only the Compose, Enroute, packaging, and release-build workflows have path filters. See `docs/development.md` for prerequisites and evidence boundaries.
 
 | Change touches | Minimum verification | Source of truth |
 | --- | --- | --- |
