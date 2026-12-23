@@ -6,7 +6,7 @@ Generic rules live in each agent's own global configuration. This file holds onl
 
 - **Storage backends and durability:** backend adapters, moving repositories between backends, ref compare-and-swap, ephemeral branch cleanup, storage reclamation, and deletion. This is users' source code, and corrupted or lost data cannot be recovered.
 - **Authentication, authorization, and tenant isolation:** tokens, git traffic authorization, network exposure of a backend's own API, directory permissions, human and agent identity, and approvals.
-- **Licensing and third-party code:** license files, ADR-0024, crate `license` fields, new dependencies, imported code, and the DCO terms and workflow.
+- **Licensing and third-party code:** license files, ADR-0024 and ADR-0031, crate `license` fields, new dependencies, imported code, and the DCO terms and workflow.
 - **Public exposure:** secrets, credentials, personal data, and business information.
 - **CI workflows** under `.github/workflows/`, because they run on contributors' pull requests.
 - **Releases:** publishing to crates.io, container registries, or GitHub Releases. Published names and versions cannot be reclaimed.
