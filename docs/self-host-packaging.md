@@ -93,8 +93,8 @@ Before any archive or image is distributed, it also needs:
   they were built from.
 - [ ] Enroute's modification notice and patch (`vendor/enroute/README.md` and
   the pinned patch), as Apache-2.0 §4 requires for a modified work.
-- [ ] For images: the source offer for the Git built from source (GPL-2.0),
-  and notices for the Debian packages.
+- [ ] For images: the notices of the Debian packages, and the corresponding
+  source of those under the GPL or LGPL. The images contain no Git.
 - [ ] Reproducible binaries, so a third party can recompute the digest. A
   pre-alpha preview may ship without them (ADR-0030).
 - [ ] The repository settings that ADR-0030 lists, checked and recorded.
