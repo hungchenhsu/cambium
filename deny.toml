@@ -19,3 +19,21 @@ allow = [
 
 [licenses.private]
 ignore = false
+
+# Published RustSec advisories, checked by .github/workflows/security.yml.
+[advisories]
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+# Every entry needs a reason and a row in docs/TECH_DEBT_REGISTER.md.
+ignore = [
+  { id = "RUSTSEC-2026-0574", reason = "heapless comes with faster-hex, which uses it only without its alloc feature; gix-hash turns that on" },
+  { id = "RUSTSEC-2026-0575", reason = "heapless comes with faster-hex, which uses it only without its alloc feature; gix-hash turns that on" },
+  { id = "RUSTSEC-2026-0576", reason = "heapless comes with faster-hex, which uses it only without its alloc feature; gix-hash turns that on" },
+  { id = "RUSTSEC-2026-0577", reason = "heapless comes with faster-hex, which uses it only without its alloc feature; gix-hash turns that on" },
+  { id = "RUSTSEC-2026-0578", reason = "heapless comes with faster-hex, which uses it only without its alloc feature; gix-hash turns that on" },
+  { id = "RUSTSEC-2026-0579", reason = "heapless comes with faster-hex, which uses it only without its alloc feature; gix-hash turns that on" },
+  { id = "RUSTSEC-2026-0580", reason = "heapless comes with faster-hex, which uses it only without its alloc feature; gix-hash turns that on" },
+  { id = "RUSTSEC-2026-0581", reason = "heapless comes with faster-hex, which uses it only without its alloc feature; gix-hash turns that on" },
+  { id = "RUSTSEC-2026-0582", reason = "heapless comes with faster-hex, which uses it only without its alloc feature; gix-hash turns that on" },
+]

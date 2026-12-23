@@ -61,7 +61,17 @@ git diff --check
 
 The [CI workflow](../.github/workflows/ci.yml) runs Rust checks on Linux and macOS,
 and license checks on Linux. Run `actionlint` after changing workflows if it is
-available. Branch protection requires the DCO, Linux and macOS Rust, and license
+available. The [security workflow](../.github/workflows/security.yml) checks the
+workspace and the shipped Enroute against RustSec, Enroute's licenses against
+[deny-enroute.toml](../deny-enroute.toml), and the images' Debian packages with
+Grype, which fails for a finding of medium severity or higher that Debian has
+fixed. It runs when an input changes and every week; GitHub stops the weekly run
+after 60 days without activity in the repository. When it fails without a
+related change, a new advisory is the usual cause: update the crate, or record an
+exception with its reason in the policy and in the
+[technical debt register](TECH_DEBT_REGISTER.md). The image build installs
+Debian's updates, so running the job again after Debian has released a fix is
+enough. Branch protection requires the DCO, Linux and macOS Rust, and license
 policy checks.
 
 ## License policy

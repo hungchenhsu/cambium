@@ -37,9 +37,10 @@ The patch also moves crates in Enroute's `Cargo.lock` to releases that fix
 published RustSec advisories, within the version ranges upstream already
 allows. No upstream source changes for this. The newer `rustls` offers the
 hybrid `X25519MLKEM768` key exchange first when Enroute connects to a store over
-TLS, so its first message is larger than before. One advisory remains and is in the
-[technical debt register](../../docs/TECH_DEBT_REGISTER.md): `protobuf` 2.28.0,
-which the `raft-engine` revision pinned by upstream requires.
+TLS, so its first message is larger than before. Two crates still have advisories
+and are in the [technical debt register](../../docs/TECH_DEBT_REGISTER.md):
+`protobuf` 2.28.0, which the `raft-engine` revision pinned by upstream requires,
+and `heapless` 0.8.0, none of whose code is called.
 
 ## Contract
 
