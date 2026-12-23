@@ -48,7 +48,7 @@ An attestation shows which workflow run built a file. The builds are not reprodu
 
 ## Licenses
 
-Ellinden is licensed under Apache-2.0. Each archive has the notices of its third-party software in `ABOUT.txt` and `licenses/`, and each image has them in `/usr/share/licenses` and `/usr/share/doc`. The source of the Debian packages in the images is in `ellinden-{{VERSION}}-debian-sources.tar`.
+Ellinden is licensed under Apache-2.0. Each archive has the notices of its third-party software in `ABOUT.txt` and `licenses/`, and each image has them in `/usr/share/licenses`. The images contain only the programs and their data files, without a Linux distribution or a shell.
 
 ## Versions
 

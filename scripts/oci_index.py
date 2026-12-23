@@ -3,7 +3,6 @@
 Usage:
   python3 scripts/oci_index.py OUTPUT_DIR --ref-name TAG [--annotation K=V ...] LAYOUT.tar ...
   python3 scripts/oci_index.py --check LAYOUT_DIR sha256:DIGEST
-  python3 scripts/oci_index.py --print-file LAYOUT.tar PATH
 
 Each input is an OCI layout tarball written by `docker buildx build
 --output type=oci` with provenance and SBOM disabled, so that it holds exactly
@@ -11,7 +10,6 @@ one image manifest. The output layout holds every blob, plus an image index
 that lists one manifest per platform and carries the given annotations. The
 script prints the index digest, which is the digest the images are pushed,
 tested, attested and documented by (ADR-0030). Nothing is pushed.
---print-file writes one file of a single-platform image to standard output.
 """
 
 from __future__ import annotations
@@ -116,27 +114,10 @@ def check(layout: Path, digest: str) -> None:
             read_blob(layout, blob)
 
 
-def read_file(archive: Path, path: str) -> bytes:
-    """Return a file from the topmost layer that has it."""
-    with tempfile.TemporaryDirectory() as temporary:
-        layout = Path(temporary)
-        with tarfile.open(archive) as bundle:
-            bundle.extractall(layout, filter="data")
-        _, _, (_, _, *layers) = single_manifest(layout)
-        for layer in reversed(layers):
-            read_blob(layout, layer)
-            with tarfile.open(blob_path(layout, layer["digest"])) as contents:
-                for member in contents:
-                    if member.isfile() and member.name.removeprefix("./") == path:
-                        return contents.extractfile(member).read()
-    raise ValueError(f"No {path} in {archive}")
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", nargs=2, metavar=("LAYOUT", "DIGEST"))
-    parser.add_argument("--print-file", nargs=2, metavar=("LAYOUT", "PATH"))
     parser.add_argument("output", nargs="?", type=Path)
     parser.add_argument("inputs", nargs="*", type=Path)
     parser.add_argument("--ref-name")
@@ -144,9 +125,6 @@ def main() -> None:
     args = parser.parse_intermixed_args()
     if args.check:
         check(Path(args.check[0]), args.check[1])
-        return
-    if args.print_file:
-        sys.stdout.buffer.write(read_file(Path(args.print_file[0]), args.print_file[1]))
         return
     if not args.output or len(args.inputs) < 2 or not args.ref_name:
         parser.error("OUTPUT, --ref-name and at least two layouts are required")

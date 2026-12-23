@@ -2,13 +2,14 @@
 
 How the owner publishes a `0.1.0-pre-alpha.N` preview. The decisions are in
 [ADR-0030](adr/0030-preview-release-packaging.md),
-[ADR-0031](adr/0031-third-party-licenses-in-releases.md) and
-[ADR-0032](adr/0032-image-packages-are-public-from-the-first-push.md).
+[ADR-0031](adr/0031-third-party-licenses-in-releases.md),
+[ADR-0032](adr/0032-image-packages-are-public-from-the-first-push.md) and
+[ADR-0033](adr/0033-minimal-container-images.md).
 
 Two workflows do the work:
 
 - [release-build.yml](../.github/workflows/release-build.yml) builds the
-  archives and images, packs the Debian source, and runs the Compose
+  archives and images, and runs the Compose
   end-to-end check on both image platforms from the release's own Compose file.
   It has a read-only token. It also runs on pull requests that change it.
 - [publish.yml](../.github/workflows/publish.yml) runs only on `main`. It calls
@@ -65,7 +66,7 @@ published release was verified and started on amd64 and arm64.
    with `docker buildx imagetools inspect`. If one cannot, make its package public
    in its settings on GitHub.
 5. Publish the draft release straight away. This creates the Git tag. The images
-   are public before the source of their Debian packages is, so do not wait.
+   are already public, so do not wait.
 6. Still signed out of `ghcr.io`, pull both images by digest and start the release's
    Compose file.
 

@@ -53,9 +53,14 @@ NEWEST_GLIBC = (2, 36)
 # client linked to them does not start on a machine without it.
 VC_RUNTIME = re.compile(
     r"(vcruntime|msvcp|msvcr|concrt|vccorlib)[0-9]", re.IGNORECASE)
-# The images the container images build in (Dockerfile), one per toolchain.
-ELLINDEN_BUILD_IMAGE = "ellinden-build"
-ENROUTE_BUILD_IMAGE = "enroute-build"
+# The Debian 12 images that Linux archives are built in, one per toolchain. The
+# container images build elsewhere, against musl (ADR-0033).
+BUILD_IMAGES = {
+    "ellinden": "rust:1.99.1-bookworm"
+    "@sha256:48b7f435b8fc6378ce43b44f15e3a47fd8919b2825f835c39bd4bd3da50af5b8",
+    "enroute": "rust:1.98.1-bookworm"
+    "@sha256:93ce27a88655056a51dbdd8f5f2d7ddc071c7b0070fb288a37b5a285fc83971e",
+}
 
 
 def is_windows(target: str) -> bool:
@@ -111,20 +116,6 @@ Their licenses and notices are in licenses/.
 
 def executable(name: str, target: str) -> str:
     return f"{name}.exe" if is_windows(target) else name
-
-
-def build_images() -> dict[str, str]:
-    """Read the pinned build images from the Dockerfile's stage names."""
-    images = dict(
-        (stage, image) for image, stage in re.findall(
-            r"^FROM (\S+) AS (\S+)$", (ROOT / "Dockerfile").read_text(),
-            re.MULTILINE,
-        )
-    )
-    return {
-        "ellinden": images[ELLINDEN_BUILD_IMAGE],
-        "enroute": images[ENROUTE_BUILD_IMAGE],
-    }
 
 
 def in_container(image: str, directory: Path, command: list[str]) -> list[str]:
@@ -339,7 +330,7 @@ def verify_bundle(directory: Path, target: str, revision: str) -> None:
 def source_revision(checkout: Path) -> str:
     inputs = [
         "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo", "crates",
-        "Dockerfile", "vendor/enroute", "scripts/package_self_host.py",
+        "vendor/enroute", "scripts/package_self_host.py",
         "scripts/prepare_enroute.py", "scripts/third_party_notices.py", *FILES,
     ]
     if subprocess.check_output(
@@ -375,7 +366,7 @@ def write_zip(archive: Path, members: dict[str, Path]) -> None:
 def package(output: Path, build_in_container: bool = False) -> Path:
     if build_in_container and platform.system() != "Linux":
         raise ValueError("Container builds run only on a Linux host")
-    images = build_images() if build_in_container else None
+    images = BUILD_IMAGES if build_in_container else None
     target = host_target(images["ellinden"] if images else None)
     revision = source_revision(ROOT)
     build(target, images)
@@ -430,7 +421,7 @@ def main() -> None:
     parser.add_argument("output_directory", type=Path)
     parser.add_argument(
         "--build-in-container", action="store_true",
-        help="On Linux, build in the Debian images the Dockerfile pins",
+        help="On Linux, build in the pinned Debian 12 images",
     )
     args = parser.parse_args()
     package(args.output_directory, args.build_in_container)

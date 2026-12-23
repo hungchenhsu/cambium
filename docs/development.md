@@ -31,6 +31,7 @@ dependencies change. All crates have `publish = false` during scaffolding.
 | `ellinden-store` | Apache-2.0 | Tenant-scoped metadata access and all SQL (ADR-0010) |
 | `ellinden-server` | Apache-2.0 | Shared operations, HTTP/MCP, signed Git policy, and host administration |
 | `ellinden-cli` | Apache-2.0 | Thin command-line client over the API ([CLI](cli.md), ADR-0019) |
+| `ellinden-container` | Apache-2.0 | Start-up, health checks and backup streams inside the container images (ADR-0033) |
 
 The protocol crate validates typed IDs and byte-field pairs and owns the
 [error registry](api/errors.md). The server crate generates the
@@ -63,15 +64,12 @@ The [CI workflow](../.github/workflows/ci.yml) runs Rust checks on Linux and mac
 and license checks on Linux. Run `actionlint` after changing workflows if it is
 available. The [security workflow](../.github/workflows/security.yml) checks the
 workspace and the shipped Enroute against RustSec, Enroute's licenses against
-[deny-enroute.toml](../deny-enroute.toml), and the images' Debian packages with
-Grype, which fails for a finding of medium severity or higher that Debian has
-fixed. It runs when an input changes and every week; GitHub stops the weekly run
+[deny-enroute.toml](../deny-enroute.toml). The images hold no other packages
+([ADR-0033](adr/0033-minimal-container-images.md)). It runs when an input changes and every week; GitHub stops the weekly run
 after 60 days without activity in the repository. When it fails without a
 related change, a new advisory is the usual cause: update the crate, or record an
 exception with its reason in the policy and in the
-[technical debt register](TECH_DEBT_REGISTER.md). The image build installs
-Debian's updates, so running the job again after Debian has released a fix is
-enough. Branch protection requires the DCO, Linux and macOS Rust, and license
+[technical debt register](TECH_DEBT_REGISTER.md). Branch protection requires the DCO, Linux and macOS Rust, and license
 policy checks.
 
 ## License policy

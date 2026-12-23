@@ -105,8 +105,8 @@ and rescue refs intentionally keep the objects they reach.
 
 ```sh
 docker compose logs --tail 30 ellinden enroute
-docker compose exec -T enroute python3 -c \
-  'from pathlib import Path; print("\n".join(str(p) for p in Path("/var/lib/enroute/objects/repos").rglob("*.layer")))'
+docker compose exec -T enroute ellinden-container list /var/lib/enroute/objects/repos \
+  | grep '\.layer$'
 ```
 
 For an automated check of container port mappings, credentials, key separation,

@@ -1,81 +1,69 @@
 # syntax=docker/dockerfile:1
-FROM rust:1.98.1-bookworm@sha256:93ce27a88655056a51dbdd8f5f2d7ddc071c7b0070fb288a37b5a285fc83971e AS enroute-build
-RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
+# Both programs are linked statically against musl, so the images hold nothing
+# but them and their data files (ADR-0033). The packages that apk installs are
+# used only to build.
+FROM rust:1.98.1-alpine3.23@sha256:94a43bda4fd9b71fa3a74621c0982a646f83c7d1a3ba52bb4b7ddfd76d4dca93 AS enroute-build
+RUN apk add --no-cache bash binutils cmake g++ git linux-headers make musl-dev perl python3
 WORKDIR /build
-COPY scripts/prepare_enroute.py scripts/third_party_notices.py scripts/
+COPY scripts/prepare_enroute.py scripts/root_certificates.py scripts/third_party_notices.py scripts/
 COPY vendor/enroute vendor/enroute
 RUN python3 scripts/prepare_enroute.py
 WORKDIR /build/target/enroute
-RUN --mount=type=cache,id=enroute-registry,target=/usr/local/cargo/registry \
-    --mount=type=cache,id=enroute-git,target=/usr/local/cargo/git \
-    --mount=type=cache,id=enroute-target,target=/build/target/enroute/target \
+RUN --mount=type=cache,id=enroute-musl-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=enroute-musl-git,target=/usr/local/cargo/git \
+    --mount=type=cache,id=enroute-musl-target,target=/build/target/enroute/target \
     cargo build --locked --release --bin enroute && cp target/release/enroute /enroute \
+    && readelf --program-headers --dynamic /enroute > /headers && ! grep -E "INTERP|NEEDED" /headers \
+    && cargo fetch --locked && python3 /build/scripts/root_certificates.py /roots \
     && python3 /build/scripts/third_party_notices.py --name enroute --package enroute --output /notices
 
-FROM rust:1.99.1-bookworm@sha256:48b7f435b8fc6378ce43b44f15e3a47fd8919b2825f835c39bd4bd3da50af5b8 AS ellinden-build
-# The notices below need python3, which this image has only as a dependency.
-RUN command -v python3
+FROM rust:1.99.1-alpine3.23@sha256:51e1b72c7f236093c084f6e3051239f033fba9e4c0c1430cc2ed479d0a3bd14c AS ellinden-build
+RUN apk add --no-cache binutils musl-dev python3
 WORKDIR /build
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY scripts/third_party_notices.py scripts/
 COPY crates crates
 COPY vendor/enroute vendor/enroute
-RUN --mount=type=cache,id=ellinden-registry,target=/usr/local/cargo/registry \
-    --mount=type=cache,id=ellinden-git,target=/usr/local/cargo/git \
-    --mount=type=cache,id=ellinden-target,target=/build/target \
-    cargo build --locked --release -p ellinden-server --bin ellinden && cp target/release/ellinden /ellinden \
-    && python3 scripts/third_party_notices.py --name ellinden --package ellinden-server --output /notices
+RUN --mount=type=cache,id=ellinden-musl-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=ellinden-musl-git,target=/usr/local/cargo/git \
+    --mount=type=cache,id=ellinden-musl-target,target=/build/target \
+    cargo build --locked --release -p ellinden-server -p ellinden-container --bins \
+    && cp target/release/ellinden target/release/ellinden-container / \
+    && readelf --program-headers --dynamic /ellinden /ellinden-container > /headers \
+    && ! grep -E "INTERP|NEEDED" /headers \
+    && python3 scripts/third_party_notices.py --name ellinden \
+        --package ellinden-server --package ellinden-container --output /notices/ellinden \
+    && python3 scripts/third_party_notices.py --name ellinden-container \
+        --package ellinden-container --output /notices/ellinden-container
+# The directories that the images need; volumes take their owner from them.
+RUN mkdir -p /ellinden-root/tmp /enroute-root/tmp \
+    && chmod 1777 /ellinden-root/tmp /enroute-root/tmp \
+    && install -d -o 10001 -g 10001 \
+        /ellinden-root/var/lib/ellinden /ellinden-root/run/ellinden-hook \
+        /enroute-root/var/lib/enroute /enroute-root/run/ellinden-hook
 
-FROM debian:bookworm-slim@sha256:7ff6ba31527b9e336162fa061746c366c4b2032f4d2cff2078bea43f78efe3f8 AS runtime
-# The release build passes the version; other builds are not a release.
-ARG VERSION=unreleased
-# The base image is pinned, so fixes released since it was built come from here.
-# Its layer still holds the packages that they replace, so both are listed.
-RUN mkdir -p /usr/share/licenses \
-    && dpkg-query -W -f '${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' > /usr/share/licenses/debian-base-packages.tsv \
-    && apt-get update \
-    && apt-get upgrade -y \
-    && apt-get install -y --no-install-recommends ca-certificates python3 \
-    && rm -rf /var/lib/apt/lists/* \
-    && for package in $(dpkg-query -W -f '${Package} '); do \
-        test -s "/usr/share/doc/$package/copyright" || { echo "$package has no copyright file"; exit 1; }; \
-    done \
-    && dpkg-query -W -f '${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' > /usr/share/licenses/debian-packages.tsv \
-    && printf '%s\n' \
-        "debian-packages.tsv lists this image's Debian packages, their versions and their source packages." \
-        "debian-base-packages.tsv lists those of its base layer, before Debian's updates." \
-        "Their licenses are in /usr/share/doc/<package>/copyright. Their source is the asset" \
-        "ellinden-$VERSION-debian-sources.tar of the release" \
-        "https://github.com/hungchenhsu/ellinden/releases/tag/v$VERSION" \
-        > /usr/share/licenses/debian-sources.txt \
-    && groupadd --gid 10001 ellinden && useradd --uid 10001 --gid 10001 --no-create-home ellinden \
-    && mkdir -p /var/lib/ellinden /var/lib/enroute /run/ellinden-hook \
-    && chown 10001:10001 /var/lib/ellinden /var/lib/enroute /run/ellinden-hook
+FROM scratch AS runtime
+COPY LICENSE-APACHE /usr/share/licenses/ellinden/
+COPY deploy/licenses/musl-COPYRIGHT /usr/share/licenses/musl/COPYRIGHT
+COPY vendor/enroute/LICENSE vendor/enroute/NOTICE vendor/enroute/README.md vendor/enroute/manifest.toml vendor/enroute/durable-seal.patch /usr/share/licenses/enroute/
+COPY --from=ellinden-build /ellinden-container /usr/local/bin/ellinden-container
+ENV PATH=/usr/local/bin
 USER 10001:10001
 
-# Not part of an image: the release attaches these files (ADR-0031).
-FROM runtime AS debian-sources-download
-USER root
-COPY scripts/debian_sources.sh /tmp/debian_sources.sh
-RUN sh /tmp/debian_sources.sh /sources
-
-FROM scratch AS debian-sources
-COPY --from=debian-sources-download /sources /
-
 FROM runtime AS enroute
-COPY vendor/enroute/LICENSE vendor/enroute/NOTICE vendor/enroute/README.md vendor/enroute/manifest.toml vendor/enroute/durable-seal.patch /usr/share/licenses/enroute/
+COPY --from=ellinden-build /enroute-root /
+COPY --from=ellinden-build /notices/ellinden-container /usr/share/licenses/third-party/
 COPY --from=enroute-build /notices /usr/share/licenses/third-party/
+COPY --from=enroute-build /roots/LICENSE /usr/share/licenses/root-certificates/
+COPY --from=enroute-build /roots/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=enroute-build /enroute /usr/local/bin/enroute
 COPY deploy/enroute.toml /etc/enroute.toml
-COPY deploy/enroute-entrypoint.py /usr/local/bin/enroute-entrypoint.py
-ENTRYPOINT ["python3", "/usr/local/bin/enroute-entrypoint.py"]
+ENTRYPOINT ["ellinden-container", "enroute"]
 
 FROM runtime AS ellinden
-COPY LICENSE-APACHE /usr/share/licenses/ellinden/
-COPY vendor/enroute/LICENSE vendor/enroute/NOTICE vendor/enroute/README.md vendor/enroute/manifest.toml vendor/enroute/durable-seal.patch /usr/share/licenses/enroute/
-COPY --from=ellinden-build /notices /usr/share/licenses/third-party/
+COPY --from=ellinden-build /ellinden-root /
+COPY --from=ellinden-build /notices/ellinden /usr/share/licenses/third-party/
 COPY --from=ellinden-build /ellinden /usr/local/bin/ellinden
 COPY deploy/ellinden.toml /etc/ellinden.toml
-COPY deploy/initialize.py /usr/local/bin/initialize.py
 ENTRYPOINT ["ellinden", "--data-dir", "/var/lib/ellinden/state"]
 CMD ["serve"]

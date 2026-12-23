@@ -10,7 +10,6 @@ on:
       - scripts/third_party_notices.py
       - scripts/tests/test_third_party_notices.py
       - examples/enroute-local.toml
-      - Dockerfile
       - .gitattributes
       - crates/**
       - vendor/enroute/**
@@ -29,7 +28,6 @@ on:
       - scripts/third_party_notices.py
       - scripts/tests/test_third_party_notices.py
       - examples/enroute-local.toml
-      - Dockerfile
       - .gitattributes
       - crates/**
       - vendor/enroute/**
@@ -56,7 +54,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Linux builds in the Debian 12 images the Dockerfile pins (ADR-0030).
+          # Linux builds in the Debian 12 images that the script pins (ADR-0030).
           - os: ubuntu-24.04
             python: python3
             args: --build-in-container

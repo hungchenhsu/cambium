@@ -207,6 +207,11 @@ ran once, with release builds:
   with credentials only in the environment, and failed as described above with
   a wrong secret and with none.
 
+These checks used the earlier Debian-based images. The current ones
+([ADR-0033](adr/0033-minimal-container-images.md)) have not been run with a
+bucket. On 2026-12-23 the current Enroute image reached AWS S3 over TLS with its
+own root certificates, and S3 refused the made-up access key.
+
 Not tested:
 
 - AWS S3 itself and other providers, TLS endpoints, and workload credentials.

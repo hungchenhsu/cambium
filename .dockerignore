@@ -8,8 +8,8 @@
 !vendor/enroute
 !vendor/enroute/**
 !scripts
-!scripts/debian_sources.sh
 !scripts/prepare_enroute.py
+!scripts/root_certificates.py
 !scripts/third_party_notices.py
 !deploy
 !deploy/**

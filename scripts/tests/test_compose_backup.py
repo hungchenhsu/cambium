@@ -44,7 +44,7 @@ def archive(files: dict[str, bytes]) -> bytes:
 class FakeDocker:
     """A compose project with per-service volume contents.
 
-    `tar -cf -` streams a real archive of the service's volume; `tar -xpf -`
+    `archive` streams a real archive of the service's volume; `extract`
     records which bytes were extracted into which service and mount point.
     """
 
@@ -64,18 +64,21 @@ class FakeDocker:
         if args[:1] == ["run"]:
             index = args.index("--entrypoint")
             program, service, rest = args[index + 1], args[index + 2], args[index + 3:]
-            if program == "tar" and "-cf" in rest:
+            assert program == "ellinden-container"
+            if rest[0] == "archive":
                 stdout.write(archive(self.volumes[service]))
                 self.events.append(("archive", service, rest[1]))
-            elif program == "tar" and "-xpf" in rest:
-                self.events.append(("extract", service, rest[1], stdin.read()))
-            elif program == "python3" and "listdir" in rest[1]:
+            elif rest[0] == "extract":
+                data = stdin.read()
+                assert rest[2] == str(len(data))
+                self.events.append(("extract", service, rest[1], data))
+            elif rest[0] == "is-empty":
                 if self.probe_failure is not None:
                     raise subprocess.CalledProcessError(self.probe_failure, command)
                 if service in self.nonempty:
                     raise subprocess.CalledProcessError(3, command)
-            elif program == "python3":
-                kind = "remove" if "os.remove" in rest[1] else "create"
+            else:
+                kind = {"begin-restore": "create", "finish-restore": "remove"}[rest[0]]
                 self.events.append((f"sentinel-{kind}", service))
             return subprocess.CompletedProcess(command, 0)
         self.events.append(("compose", *args))

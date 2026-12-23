@@ -1,0 +1,17 @@
+[package]
+name = "ellinden-container"
+description = "Start-up, health check and backup helper inside Ellinden's container images"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+license = "Apache-2.0"
+
+[dependencies]
+rustix = { workspace = true, features = ["fs", "process"] }
+tar.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,6 +1,7 @@
 """Catch incomplete native self-host bundles before they leave the build."""
 
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -147,15 +148,21 @@ class PlatformTests(unittest.TestCase):
                              (packaging.BINARIES, packaging.FILES))
             self.assertEqual(packaging.executable("enroute", target), "enroute")
 
-    def test_build_images_come_from_the_dockerfile(self) -> None:
+    def test_build_images_use_the_pinned_toolchains(self) -> None:
         # An image on another toolchain would make rustup download the pinned
         # one inside the container, and the image pin would mean nothing.
-        images = packaging.build_images()
+        images = packaging.BUILD_IMAGES
         channel = tomllib.loads(
             (packaging.ROOT / "rust-toolchain.toml").read_text()
         )["toolchain"]["channel"]
         self.assertTrue(images["ellinden"].startswith(f"rust:{channel}-bookworm@sha256:"))
         self.assertRegex(images["enroute"], r"^rust:[0-9.]+-bookworm@sha256:[0-9a-f]{64}$")
+        # The container images use the same toolchains, on another base.
+        stages = dict(re.findall(
+            r"^FROM (rust:[0-9.]+)-alpine\S+@sha256:[0-9a-f]{64} AS (\S+)$",
+            (packaging.ROOT / "Dockerfile").read_text(), re.MULTILINE))
+        self.assertEqual(stages, {
+            image.split("-")[0]: f"{name}-build" for name, image in images.items()})
 
     def test_zip_members_carry_no_time_and_fixed_modes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
