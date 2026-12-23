@@ -1,8 +1,9 @@
 # Releasing a preview
 
 How the owner publishes a `0.1.0-pre-alpha.N` preview. The decisions are in
-[ADR-0030](adr/0030-preview-release-packaging.md) and
-[ADR-0031](adr/0031-third-party-licenses-in-releases.md).
+[ADR-0030](adr/0030-preview-release-packaging.md),
+[ADR-0031](adr/0031-third-party-licenses-in-releases.md) and
+[ADR-0032](adr/0032-image-packages-are-public-from-the-first-push.md).
 
 Two workflows do the work:
 
@@ -23,17 +24,31 @@ Two workflows do the work:
    and updates `release/preview-notes.md`.
 3. The latest run of every workflow on `main` is green, the security advisories
    included.
-4. For the first release only: the publish job has run from start to end on a
-   scratch repository with the same settings, with its own repository and image
-   names. A pull request cannot test that job, and a failure after the push costs
-   a version.
+4. If anything that the publish job runs has changed since the job last ran, here
+   or in a rehearsal, it has been rehearsed again. A pull request cannot test that
+   job, and a failure after the push costs a version.
+5. For the first release only: the owner's
+   [packages](https://github.com/hungchenhsu?tab=packages) include no `ellinden`
+   or `ellinden-enroute`. The workflow might not be able to push to a package that
+   it did not create.
+
+To rehearse, copy the repository to a public scratch repository with the same
+settings, change `REPOSITORY`, `IMAGE_ELLINDEN` and `IMAGE_ENROUTE` in both
+workflows, and follow this page there. **With the image names unchanged, the
+rehearsal would publish to the real packages.** The first rehearsal was on
+2026-12-23 at commit `863cbef`: every step passed, a run without the
+environment and a second run for the same version were refused, and the
+published release was verified and started on amd64 and arm64.
 
 ## Publish a preview
 
 1. Start the "Publish preview" workflow on `main` with the version as input.
 2. When the build is green, read the release notes in the run's summary, then
-   approve the deployment to `preview-release`. This is the last step that can
-   be refused without abandoning the version.
+   approve the deployment to `preview-release`. **Approving publishes the
+   images:** they are public as soon as the job pushes them, a few minutes before
+   the release, and a public package cannot be made private again. Approve only
+   with time to finish the steps below. This is the last step that can be refused
+   without abandoning the version.
 3. Check that the draft release's assets match the `SHA256SUMS` that the run
    attested. The run has already compared them:
 
@@ -46,11 +61,12 @@ Two workflows do the work:
      --source-ref refs/heads/main
    ```
 
-4. For the first release only: make the packages `ellinden` and
-   `ellinden-enroute` public in their settings on GitHub. This cannot be undone.
+4. Run `docker logout ghcr.io`, then check that both images can be read by digest
+   with `docker buildx imagetools inspect`. If one cannot, make its package public
+   in its settings on GitHub.
 5. Publish the draft release straight away. This creates the Git tag. The images
    are public before the source of their Debian packages is, so do not wait.
-6. Without being signed in, pull both images by digest and start the release's
+6. Still signed out of `ghcr.io`, pull both images by digest and start the release's
    Compose file.
 
 ## Abandon a version
@@ -60,9 +76,10 @@ if step 3 above finds a difference. The run's summary says whether the push
 had started. Never run the job again:
 
 1. Delete the draft release, if there is one.
-2. Delete every version of both packages that the run pushed, tagged or not, and
-   its attestations on the repository's attestations page. Their entries in the
-   public transparency log cannot be deleted.
+2. Straight away, because they are public, delete every version of both packages
+   that the run pushed, tagged or not, and its attestations on the repository's
+   attestations page. Their entries in the public transparency log cannot be
+   deleted.
 3. Add the version, the date and the reason to `release/abandoned-versions.txt`
    in a pull request, and set the workspace version to the next `N`. Do not skip
    this: a job that stopped between the push and the draft leaves nothing that
