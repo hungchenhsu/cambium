@@ -1,4 +1,4 @@
-# Judgment Overlay: ellinden (last updated 2026-10-23)
+# Judgment Overlay: ellinden (last updated 2026-12-23)
 
 Generic rules live in each agent's own global configuration. This file holds only ellinden-specific judgment: caution domains, verification commands, permissions, and where lessons go.
 
@@ -9,13 +9,13 @@ Generic rules live in each agent's own global configuration. This file holds onl
 - **Licensing and third-party code:** license files, ADR-0024, crate `license` fields, new dependencies, imported code, and the DCO terms and workflow.
 - **Public exposure:** secrets, credentials, personal data, and business information.
 - **CI workflows** under `.github/workflows/`, because they run on contributors' pull requests.
-- **Releases:** publishing to crates.io or container registries. Published names and versions cannot be reclaimed.
+- **Releases:** publishing to crates.io, container registries, or GitHub Releases. Published names and versions cannot be reclaimed.
 
 When unsure, anything that could make written data unreadable, let one tenant reach another tenant's data, or change anyone's license obligations is in a caution domain.
 
 ## 2. Verification commands
 
-The Phase 0 workspace pins Rust 1.99.1 and cargo-deny 0.20.2. CI includes the DCO workflow, Rust checks, and the license policy. See `docs/development.md` for prerequisites and evidence boundaries.
+The workspace pins Rust 1.99.1 and cargo-deny 0.20.2. CI includes the DCO workflow, Rust checks, the license policy, the Postgres store suite, the Compose end-to-end test, the Enroute patch check, and the packaging checks; only the Compose, Enroute, and packaging workflows have path filters. See `docs/development.md` for prerequisites and evidence boundaries.
 
 | Change touches | Minimum verification | Source of truth |
 | --- | --- | --- |
@@ -28,6 +28,7 @@ The Phase 0 workspace pins Rust 1.99.1 and cargo-deny 0.20.2. CI includes the DC
 | Rust workspace | `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`; `cargo test --workspace --all-features --locked` | `.github/workflows/ci.yml` |
 | Crate licenses or dependencies | `python3 scripts/check_licenses.py` | ADR-0024, `deny.toml` |
 | License checker or policy | `python3 -m unittest discover -s scripts/tests -v` plus the license check above | `scripts/tests/test_license_policy.py` |
+| Other `scripts/` | `python3 -m unittest discover -s scripts/tests -v` | `.github/workflows/ci.yml` |
 
 ## 3. Permissions
 
