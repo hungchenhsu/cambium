@@ -1,4 +1,4 @@
-//! Enroute 0.3.0-ellinden.2 adapter, with wire sources pinned under `vendor/enroute`.
+//! Enroute 0.3.0-ellinden.3 adapter, with wire sources pinned under `vendor/enroute`.
 
 use std::{sync::Arc, time::Duration};
 
