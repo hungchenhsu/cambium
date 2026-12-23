@@ -27,18 +27,40 @@ RUN --mount=type=cache,id=ellinden-registry,target=/usr/local/cargo/registry \
     && python3 scripts/third_party_notices.py --name ellinden --package ellinden-server --output /notices
 
 FROM debian:bookworm-slim@sha256:7ff6ba31527b9e336162fa061746c366c4b2032f4d2cff2078bea43f78efe3f8 AS runtime
-RUN apt-get update \
+# The release build passes the version; other builds are not a release.
+ARG VERSION=unreleased
+# The base image is pinned, so fixes released since it was built come from here.
+# Its layer still holds the packages that they replace, so both are listed.
+RUN mkdir -p /usr/share/licenses \
+    && dpkg-query -W -f '${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' > /usr/share/licenses/debian-base-packages.tsv \
+    && apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends ca-certificates python3 \
     && rm -rf /var/lib/apt/lists/* \
     && for package in $(dpkg-query -W -f '${Package} '); do \
         test -s "/usr/share/doc/$package/copyright" || { echo "$package has no copyright file"; exit 1; }; \
     done \
-    && mkdir -p /usr/share/licenses \
     && dpkg-query -W -f '${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' > /usr/share/licenses/debian-packages.tsv \
+    && printf '%s\n' \
+        "debian-packages.tsv lists this image's Debian packages, their versions and their source packages." \
+        "debian-base-packages.tsv lists those of its base layer, before Debian's updates." \
+        "Their licenses are in /usr/share/doc/<package>/copyright. Their source is the asset" \
+        "ellinden-$VERSION-debian-sources.tar of the release" \
+        "https://github.com/hungchenhsu/ellinden/releases/tag/v$VERSION" \
+        > /usr/share/licenses/debian-sources.txt \
     && groupadd --gid 10001 ellinden && useradd --uid 10001 --gid 10001 --no-create-home ellinden \
     && mkdir -p /var/lib/ellinden /var/lib/enroute /run/ellinden-hook \
     && chown 10001:10001 /var/lib/ellinden /var/lib/enroute /run/ellinden-hook
 USER 10001:10001
+
+# Not part of an image: the release attaches these files (ADR-0031).
+FROM runtime AS debian-sources-download
+USER root
+COPY scripts/debian_sources.sh /tmp/debian_sources.sh
+RUN sh /tmp/debian_sources.sh /sources
+
+FROM scratch AS debian-sources
+COPY --from=debian-sources-download /sources /
 
 FROM runtime AS enroute
 COPY vendor/enroute/LICENSE vendor/enroute/NOTICE vendor/enroute/README.md vendor/enroute/manifest.toml vendor/enroute/durable-seal.patch /usr/share/licenses/enroute/

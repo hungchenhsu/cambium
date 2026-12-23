@@ -1,0 +1,22 @@
+name: Install ORAS
+description: Installs a pinned ORAS release, which copies images between OCI layouts and registries.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: 1.5.0
+        SHA256_X86_64: a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6
+        SHA256_AARCH64: 26a0cc897d9237b828c997b767d096798cdb46184183e20765d623edaf3eba95
+      run: |
+        case "$(uname -m)" in
+          x86_64) arch=amd64; sum="$SHA256_X86_64" ;;
+          aarch64) arch=arm64; sum="$SHA256_AARCH64" ;;
+          *) echo "::error::No pinned ORAS for this runner"; exit 1 ;;
+        esac
+        curl -fsSLo "$RUNNER_TEMP/oras.tar.gz" \
+          "https://github.com/oras-project/oras/releases/download/v$VERSION/oras_${VERSION}_linux_$arch.tar.gz"
+        echo "$sum  $RUNNER_TEMP/oras.tar.gz" | sha256sum -c -
+        mkdir -p "$RUNNER_TEMP/oras"
+        tar -xzf "$RUNNER_TEMP/oras.tar.gz" -C "$RUNNER_TEMP/oras" oras
+        echo "$RUNNER_TEMP/oras" >> "$GITHUB_PATH"

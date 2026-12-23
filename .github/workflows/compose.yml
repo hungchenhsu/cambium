@@ -19,6 +19,7 @@ on:
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml
+      - .github/actions/compose-check/**
       - .github/workflows/compose.yml
   push:
     branches: [main]
@@ -39,6 +40,7 @@ on:
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml
+      - .github/actions/compose-check/**
       - .github/workflows/compose.yml
   workflow_dispatch:
 
@@ -58,52 +60,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install the minimum Git client and official MCP SDK
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libcurl4-openssl-dev zlib1g-dev
-          git init "$RUNNER_TEMP/git-2.50.0"
-          git -C "$RUNNER_TEMP/git-2.50.0" remote add origin https://github.com/git/git.git
-          git -C "$RUNNER_TEMP/git-2.50.0" fetch --depth 1 origin 16bd9f20a403117f2e0d9bcda6c6e621d3763e77
-          git -C "$RUNNER_TEMP/git-2.50.0" checkout --detach FETCH_HEAD
-          make -C "$RUNNER_TEMP/git-2.50.0" -j 2 NO_GETTEXT=YesPlease NO_TCLTK=YesPlease NO_OPENSSL=YesPlease prefix="$RUNNER_TEMP/git-minimum" install > "$RUNNER_TEMP/git-build.log" 2>&1 || { cat "$RUNNER_TEMP/git-build.log"; exit 1; }
-          echo "$RUNNER_TEMP/git-minimum/bin" >> "$GITHUB_PATH"
-          python3 -m venv .venv-demo
-          .venv-demo/bin/python -m pip install -r examples/requirements.txt
-      - name: Build and start the quickstart
-        run: docker compose up --build -d --wait
-      - name: Run the documented agent loop and isolation checks
-        run: |
-          umask 077
-          docker compose exec -T ellinden ellinden --data-dir /var/lib/ellinden/state --json admin bootstrap --tenant-slug demo --human-name Operator > .ellinden-bootstrap.json
-          .venv-demo/bin/python examples/agent-loop.py --credential-file .ellinden-bootstrap.json > "$RUNNER_TEMP/ellinden-demo-result.json"
-          python3 scripts/verify_compose.py --credential-file .ellinden-bootstrap.json --result-file "$RUNNER_TEMP/ellinden-demo-result.json"
-      - name: Restart with retained volumes and repeat the checks
-        run: |
-          docker compose restart ellinden enroute
-          docker compose up -d --wait
-          python3 scripts/verify_compose.py --credential-file .ellinden-bootstrap.json --result-file "$RUNNER_TEMP/ellinden-demo-result.json"
-      - name: Kill both services and repeat the checks
-        run: |
-          docker compose kill --signal SIGKILL ellinden enroute
-          docker compose up -d --wait
-          python3 scripts/verify_compose.py --credential-file .ellinden-bootstrap.json --result-file "$RUNNER_TEMP/ellinden-demo-result.json"
-      - name: Back up, restore into fresh volumes, and repeat the checks
-        run: |
-          python3 scripts/compose_backup.py backup "$RUNNER_TEMP/ellinden-backup"
-          docker compose down --volumes
-          python3 scripts/compose_backup.py restore "$RUNNER_TEMP/ellinden-backup"
-          python3 scripts/verify_compose.py --credential-file .ellinden-bootstrap.json --result-file "$RUNNER_TEMP/ellinden-demo-result.json"
-          # A restore never writes into existing state.
-          if python3 scripts/compose_backup.py restore "$RUNNER_TEMP/ellinden-backup"; then
-            echo "restore over a live deployment was not refused" >&2
-            exit 1
-          fi
-          docker compose up -d --wait
-          python3 scripts/verify_compose.py --credential-file .ellinden-bootstrap.json --result-file "$RUNNER_TEMP/ellinden-demo-result.json"
-      - name: Show service logs on failure
-        if: failure()
-        run: docker compose logs --tail 100 ellinden enroute
-      - name: Remove the disposable deployment
-        if: always()
-        run: docker compose down --volumes --remove-orphans
+      - uses: ./.github/actions/compose-check
+        with:
+          start: docker compose up --build -d --wait

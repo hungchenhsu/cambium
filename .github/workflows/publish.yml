@@ -1,0 +1,189 @@
+name: Publish preview
+
+# ADR-0030. Started by hand on main. Everything is built and tested with a
+# read-only token first; the publish job alone can write, and it waits for the
+# owner's approval in the preview-release environment.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The workspace version to publish, such as 0.1.0-pre-alpha.1
+        required: true
+        type: string
+
+permissions: {}
+
+# One run at a time. A run that waits for approval is not cancelled.
+concurrency:
+  group: publish-preview
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  REPOSITORY: hungchenhsu/ellinden
+  IMAGE_ELLINDEN: ghcr.io/hungchenhsu/ellinden
+  IMAGE_ENROUTE: ghcr.io/hungchenhsu/ellinden-enroute
+
+jobs:
+  preflight:
+    name: Check the ref and the version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Refuse any ref but main of this repository
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$GITHUB_REPOSITORY" != "$REPOSITORY" ]; then
+            echo "::error::Publish only from main of $REPOSITORY, not $GITHUB_REF of $GITHUB_REPOSITORY"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the version
+        run: python3 scripts/release_check.py version "$VERSION"
+      - name: Check that the publish job needs the owner's approval
+        # GitHub creates a missing environment without any protection.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release_check.py environment preview-release --repository "$REPOSITORY"
+      - name: Check that the version was never published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # This token does not see drafts or private packages; the publish job
+        # checks again with one that does.
+        run: >-
+          python3 scripts/release_check.py absent "$VERSION"
+          --repository "$REPOSITORY"
+          --image "$IMAGE_ELLINDEN" --image "$IMAGE_ENROUTE"
+          --anonymous-registry
+
+  build:
+    name: Build
+    needs: preflight
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-build.yml
+    with:
+      version: ${{ inputs.version }}
+
+  publish:
+    name: Publish after approval
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: preview-release
+    permissions:
+      contents: write # draft release and its assets
+      packages: write # push the images
+      id-token: write # sign the attestations
+      attestations: write # store the attestations
+    env:
+      ELLINDEN_DIGEST: ${{ needs.build.outputs.ellinden-digest }}
+      ENROUTE_DIGEST: ${{ needs.build.outputs.enroute-digest }}
+      SUMS_SHA256: ${{ needs.build.outputs.sums-sha256 }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Refuse a second attempt
+        # A version whose publication stopped partway is abandoned.
+        run: |
+          if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
+            echo "::error::Do not re-run a publish run. If it stopped after it pushed an image, abandon the version."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: oci-layouts
+          path: ${{ runner.temp }}/layouts
+      - name: Check the downloads against the tested digests
+        run: |
+          cd "$RUNNER_TEMP/release/assets"
+          echo "$SUMS_SHA256  SHA256SUMS" | sha256sum -c -
+          sha256sum -c SHA256SUMS
+          test "$(find . -type f | wc -l)" -eq "$(( $(wc -l < SHA256SUMS) + 1 ))"
+          python3 "$GITHUB_WORKSPACE/scripts/oci_index.py" --check "$RUNNER_TEMP/layouts/ellinden" "$ELLINDEN_DIGEST"
+          python3 "$GITHUB_WORKSPACE/scripts/oci_index.py" --check "$RUNNER_TEMP/layouts/enroute" "$ENROUTE_DIGEST"
+      - uses: ./.github/actions/install-oras
+      - name: Check again that the version was never published
+        # main may have marked the version as abandoned since this run started.
+        run: |
+          python3 scripts/release_check.py version "$VERSION" --also-main "$REPOSITORY"
+          python3 scripts/release_check.py absent "$VERSION" \
+            --repository "$REPOSITORY" \
+            --image "$IMAGE_ELLINDEN" --image "$IMAGE_ENROUTE"
+      - name: Push both images by digest, without a tag
+        id: push
+        run: |
+          echo "started=true" >> "$GITHUB_OUTPUT"
+          printf '%s' "$GH_TOKEN" | oras login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          oras cp --from-oci-layout "$RUNNER_TEMP/layouts/ellinden@$ELLINDEN_DIGEST" "$IMAGE_ELLINDEN"
+          oras cp --from-oci-layout "$RUNNER_TEMP/layouts/enroute@$ENROUTE_DIGEST" "$IMAGE_ENROUTE"
+          for image in "$IMAGE_ELLINDEN@$ELLINDEN_DIGEST" "$IMAGE_ENROUTE@$ENROUTE_DIGEST"; do
+            test "sha256:$(oras manifest fetch "$image" | sha256sum | cut -d' ' -f1)" = "${image#*@}"
+          done
+      - name: Attest every release asset
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/assets/*
+      - name: Attest the ellinden image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_ELLINDEN }}
+          subject-digest: ${{ needs.build.outputs.ellinden-digest }}
+      - name: Attest the ellinden-enroute image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_ENROUTE }}
+          subject-digest: ${{ needs.build.outputs.enroute-digest }}
+      - name: Create the draft release for the built commit
+        run: |
+          cd "$RUNNER_TEMP/release/assets"
+          gh release create "v$VERSION" ./* \
+            --repo "$REPOSITORY" \
+            --draft --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Ellinden $VERSION (pre-alpha preview)" \
+            --notes-file "$RUNNER_TEMP/release/release-notes.md"
+      - name: Read the draft back and check that it created no tag
+        run: >-
+          python3 scripts/release_check.py draft "$VERSION"
+          --repository "$REPOSITORY"
+          --sums "$RUNNER_TEMP/release/assets/SHA256SUMS"
+          --revision "$GITHUB_SHA"
+      - name: Tag the images last
+        run: |
+          oras tag "$IMAGE_ELLINDEN@$ELLINDEN_DIGEST" "$VERSION"
+          oras tag "$IMAGE_ENROUTE@$ENROUTE_DIGEST" "$VERSION"
+          test "$(oras resolve "$IMAGE_ELLINDEN:$VERSION")" = "$ELLINDEN_DIGEST"
+          test "$(oras resolve "$IMAGE_ENROUTE:$VERSION")" = "$ENROUTE_DIGEST"
+      - name: Say what the owner does next
+        if: always()
+        env:
+          OUTCOME: ${{ job.status }}
+          PUSH_STARTED: ${{ steps.push.outputs.started }}
+        run: |
+          {
+            echo "## Ellinden $VERSION: $OUTCOME"
+            echo "- \`$IMAGE_ELLINDEN@$ELLINDEN_DIGEST\`"
+            echo "- \`$IMAGE_ENROUTE@$ENROUTE_DIGEST\`"
+            echo "- SHA-256 of SHA256SUMS: \`$SUMS_SHA256\`"
+            echo
+            if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
+              echo "This attempt did nothing. The first attempt's summary says whether to abandon the version."
+            elif [ "$OUTCOME" = success ]; then
+              echo "Next: check and publish the draft, as docs/releasing.md describes."
+            elif [ "$PUSH_STARTED" = true ]; then
+              echo "**Abandon this version** as docs/releasing.md describes. Its images may already be in the registry."
+            else
+              echo "Nothing was pushed. Start a new run for the same version; do not re-run this one."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
