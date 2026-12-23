@@ -164,9 +164,12 @@ where
 
 fn token(cli: &Cli, environment: &Environment, catalog: &Catalog) -> Result<String, String> {
     let token = match &cli.token_file {
-        Some(path) => std::fs::read_to_string(path).map_err(|_| {
-            catalog.format("unreadable-token", &[("path", &path.display().to_string())])
-        })?,
+        Some(path) => {
+            let path_text = path.display().to_string();
+            let bytes = std::fs::read(path)
+                .map_err(|_| catalog.format("unreadable-token", &[("path", &path_text)]))?;
+            utf8_text(bytes).ok_or_else(|| catalog.format("not-utf8", &[("source", &path_text)]))?
+        }
         None => environment
             .token
             .clone()
@@ -404,6 +407,20 @@ impl Client {
     }
 }
 
+/// Decode UTF-8 text without the byte order mark that Windows tools may write.
+///
+/// `None` for anything else, such as the UTF-16 that Windows PowerShell's `>`
+/// writes. UTF-16 without a mark can be valid UTF-8, but it contains NUL bytes,
+/// which neither a token nor JSON may.
+fn utf8_text(mut bytes: Vec<u8>) -> Option<String> {
+    if bytes.starts_with(b"\xEF\xBB\xBF") {
+        bytes.drain(..3);
+    }
+    String::from_utf8(bytes)
+        .ok()
+        .filter(|text| !text.contains('\0'))
+}
+
 fn read_input(
     input: Option<&str>,
     stdin: &mut dyn Read,
@@ -412,15 +429,18 @@ fn read_input(
     let text = match input {
         None => "{}".to_owned(),
         Some("-") => {
-            let mut text = String::new();
+            let mut bytes = Vec::new();
             stdin
-                .read_to_string(&mut text)
+                .read_to_end(&mut bytes)
                 .map_err(|_| catalog.format("unreadable-stdin", &[]))?;
-            text
+            utf8_text(bytes).ok_or_else(|| catalog.format("stdin-not-utf8", &[]))?
         }
         Some(value) => match value.strip_prefix('@') {
-            Some(path) => std::fs::read_to_string(path)
-                .map_err(|_| catalog.format("unreadable-input", &[("source", path)]))?,
+            Some(path) => {
+                let bytes = std::fs::read(path)
+                    .map_err(|_| catalog.format("unreadable-input", &[("source", path)]))?;
+                utf8_text(bytes).ok_or_else(|| catalog.format("not-utf8", &[("source", path)]))?
+            }
             None => value.to_owned(),
         },
     };

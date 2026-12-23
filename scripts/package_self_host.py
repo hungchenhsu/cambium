@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import struct
 import subprocess
 import sys
 import tarfile
@@ -41,6 +42,10 @@ LINUX_LIBRARIES = frozenset({
     "ld-linux-x86-64.so.2", "ld-linux-aarch64.so.1",
 })
 NEWEST_GLIBC = (2, 36)
+# DLLs that come with the Visual C++ Redistributable, not with Windows: a
+# client linked to them does not start on a machine without it.
+VC_RUNTIME = re.compile(
+    r"(vcruntime|msvcp|msvcr|concrt|vccorlib)[0-9]", re.IGNORECASE)
 # The images the container images build in (Dockerfile), one per toolchain.
 ELLINDEN_BUILD_IMAGE = "ellinden-build"
 ENROUTE_BUILD_IMAGE = "enroute-build"
@@ -89,6 +94,14 @@ def host_target(image: str | None) -> str:
     return subprocess.check_output(command, cwd=ROOT, text=True).strip()
 
 
+def static_crt(target: str) -> list[str]:
+    """Link the C runtime into Windows binaries, see check_windows_binary."""
+    if not is_windows(target):
+        return []
+    return ["--config",
+            f'target.{target}.rustflags=["-C", "target-feature=+crt-static"]']
+
+
 def build(target: str, images: dict[str, str] | None) -> None:
     binaries, _ = contents(target)
     steps: list[tuple[str, Path, list[str]]] = [(
@@ -96,7 +109,8 @@ def build(target: str, images: dict[str, str] | None) -> None:
         ["cargo", "build", "--locked", "--release",
          *(["-p", "ellinden-cli"] if is_windows(target)
            else ["-p", "ellinden-server", "-p", "ellinden-cli"]),
-         "--bins", "--target", target, "--target-dir", str(ROOT / "target")],
+         "--bins", "--target", target, "--target-dir", str(ROOT / "target"),
+         *static_crt(target)],
     )]
     if "enroute" in binaries:
         subprocess.run(
@@ -171,6 +185,61 @@ def check_linux_binary(path: Path) -> None:
                              "build with --build-in-container")
 
 
+def windows_imports(path: Path) -> set[str]:
+    """Return the DLLs a PE image imports, delay-loaded ones included."""
+    data = path.read_bytes()
+    header = struct.unpack_from("<I", data, 0x3C)[0]
+    if data[:2] != b"MZ" or data[header:header + 4] != b"PE\0\0":
+        raise ValueError(f"{path.name} is not a PE image")
+    coff = header + 4
+    sections = struct.unpack_from("<H", data, coff + 2)[0]
+    optional_size = struct.unpack_from("<H", data, coff + 16)[0]
+    optional = coff + 20
+    magic = struct.unpack_from("<H", data, optional)[0]
+    if magic not in (0x10B, 0x20B):
+        raise ValueError(f"{path.name} has an unknown optional header")
+    directories = optional + (96 if magic == 0x10B else 112)
+    spans = []
+    for index in range(sections):
+        size, address, raw_size, raw = struct.unpack_from(
+            "<IIII", data, optional + optional_size + 40 * index + 8)
+        spans.append((address, max(size, raw_size), raw))
+
+    def offset(rva: int) -> int:
+        for address, size, raw in spans:
+            if address <= rva < address + size:
+                return rva - address + raw
+        raise ValueError(f"{path.name}: address {rva:#x} is in no section")
+
+    names = set()
+    count = struct.unpack_from("<I", data, directories - 4)[0]
+    # Directory 1 holds 20-byte import descriptors with the name at byte 12;
+    # directory 13 holds 32-byte delay-load descriptors with it at byte 4.
+    for index, width, field in ((1, 20, 12), (13, 32, 4)):
+        if index >= count:
+            continue
+        rva = struct.unpack_from("<I", data, directories + 8 * index)[0]
+        if not rva:
+            continue
+        entry = offset(rva)
+        while any(data[entry:entry + width]):
+            start = offset(struct.unpack_from("<I", data, entry + field)[0])
+            names.add(data[start:data.index(b"\0", start)].decode("ascii"))
+            entry += width
+    return names
+
+
+def check_windows_binary(path: Path) -> None:
+    """Refuse a Windows binary that needs the Visual C++ Redistributable."""
+    imports = windows_imports(path)
+    if "kernel32.dll" not in {name.lower() for name in imports}:
+        raise ValueError(f"{path.name} imports no kernel32.dll")
+    if runtime := sorted(name for name in imports if VC_RUNTIME.match(name)):
+        raise ValueError(f"{path.name} needs the Visual C++ runtime: {runtime}; "
+                         "check that no RUSTFLAGS variable or Cargo "
+                         "configuration replaces the packaging flags")
+
+
 def verify_bundle(directory: Path, target: str) -> None:
     directory = directory.resolve()
     binaries, files = contents(target)
@@ -187,6 +256,8 @@ def verify_bundle(directory: Path, target: str) -> None:
             raise ValueError(f"Unexpected binary version for {name}: {actual}")
         if "-linux-" in target:
             check_linux_binary(binary)
+        elif is_windows(target):
+            check_windows_binary(binary)
     for name in files:
         if (directory / name).read_bytes() != (ROOT / name).read_bytes():
             raise ValueError(f"Archive member differs from checkout: {name}")

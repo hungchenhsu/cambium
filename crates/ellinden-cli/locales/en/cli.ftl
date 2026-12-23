@@ -15,3 +15,5 @@ operations-header = Operations available on { $url }:
 invalid-operation-name = The input is not a JSON object: operation names are lowercase snake_case
 expected-object = The input is not a JSON object: expected an object
 unreadable-stdin = Could not read the input standard input.
+not-utf8 = { $source } is not UTF-8 text. Save it as UTF-8 and try again.
+stdin-not-utf8 = Standard input is not UTF-8 text. Send it as UTF-8 and try again.

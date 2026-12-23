@@ -14,3 +14,5 @@ operations-header = { $url } 提供的操作：
 invalid-operation-name = 操作名稱必須使用小寫 snake_case。
 expected-object = 輸入資料必須是 JSON 物件。
 unreadable-stdin = 無法讀取標準輸入。
+not-utf8 = { $source } 不是 UTF-8 文字檔。請改存成 UTF-8 後再試一次。
+stdin-not-utf8 = 標準輸入不是 UTF-8 文字。請改用 UTF-8 後再試一次。

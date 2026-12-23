@@ -22,6 +22,10 @@ target/release/ellinden-cli --json call list_repositories
 | `--idempotency-key` | Sent as `Idempotency-Key`. Reuse it with the same input to retry a mutation safely |
 | `operations` | List the server's operations, from MCP `tools/list` |
 
+Token files, input files and standard input must be UTF-8; a byte order mark at
+the start is ignored. Windows PowerShell 5.1 writes UTF-16 with `>`, which is
+refused with a usage error.
+
 Exit status: `0` success, `1` API error, `2` usage error, `3` the server could
 not be reached or did not answer with an API response. With `--json`, standard
 output contains only the response body, so scripts can branch on
