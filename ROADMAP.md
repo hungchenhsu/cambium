@@ -36,7 +36,6 @@ Decisions and scaffolding before any code.
 - [x] Path test corpus: non-UTF-8, NFC vs NFD, and case-colliding paths (ADR-0005; [corpus](crates/ellinden-backend-conformance/src/paths.rs))
 
 The scaffolding checks can be run locally as described in the development guide.
-The Code of Conduct contact below remains open.
 
 **Open-source readiness**
 
@@ -47,7 +46,7 @@ The Code of Conduct contact below remains open.
 - [x] Turn on GitHub private vulnerability reporting (`SECURITY.md` depends on it)
 - [x] Turn on GitHub Discussions for workload reports and design questions
 - [x] Dated comparison with existing projects ([docs/comparison.md](docs/comparison.md))
-- [ ] Publish the Code of Conduct contact email (replace the placeholder)
+- [x] Publish the Code of Conduct contact email (replace the placeholder)
 - [x] Protect `main`: require pull requests and the DCO check
 - [x] Require sign-off on commits made in the GitHub web interface
 - [x] Open a labelled issue for each open Phase 0 item, with the question, constraints, and acceptance criteria ([`phase-0` issues](https://github.com/hungchenhsu/ellinden/issues?q=label%3Aphase-0))
