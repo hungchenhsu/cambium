@@ -15,7 +15,7 @@ When unsure, anything that could make written data unreadable, let one tenant re
 
 ## 2. Verification commands
 
-The workspace pins Rust 1.99.1 and cargo-deny 0.20.2. CI includes the DCO workflow, Rust checks, the license policy, the Postgres store suite, the Compose end-to-end test, the Enroute patch check, and the packaging checks; only the Compose, Enroute, packaging, and release-build workflows have path filters. See `docs/development.md` for prerequisites and evidence boundaries.
+The workspace pins Rust 1.99.1 and cargo-deny 0.20.2. CI includes the DCO workflow, Rust checks, the license policy, the Postgres store suite, the Compose end-to-end test, the Enroute patch check, the packaging checks, and the security advisory scans; only the Compose, Enroute, packaging, release-build, and security workflows have path filters, and the security workflow also runs weekly. See `docs/development.md` for prerequisites and evidence boundaries.
 
 | Change touches | Minimum verification | Source of truth |
 | --- | --- | --- |
@@ -27,6 +27,8 @@ The workspace pins Rust 1.99.1 and cargo-deny 0.20.2. CI includes the DCO workfl
 | `.github/workflows/` | `actionlint` when available; third-party actions pinned to a full commit SHA | n/a |
 | Rust workspace | `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`; `cargo test --workspace --all-features --locked` | `.github/workflows/ci.yml` |
 | Crate licenses or dependencies | `python3 scripts/check_licenses.py` | ADR-0024, `deny.toml` |
+| `Cargo.lock`, `vendor/enroute/` | `cargo deny --locked --all-features check advisories`; for Enroute, the command in the workflow | `.github/workflows/security.yml` |
+| `Dockerfile` | n/a: the workflow builds the images' shared stage and scans its Debian packages with Grype | `.github/workflows/security.yml` |
 | License checker or policy | `python3 -m unittest discover -s scripts/tests -v` plus the license check above | `scripts/tests/test_license_policy.py` |
 | Other `scripts/` | `python3 -m unittest discover -s scripts/tests -v` | `.github/workflows/ci.yml` |
 
