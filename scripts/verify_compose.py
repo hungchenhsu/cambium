@@ -147,7 +147,7 @@ def main(args: argparse.Namespace) -> None:
 
     # The example never gives these container paths or credentials to an agent.
     prefix = (
-        f"/var/lib/enroute/objects/repos/{credential['tenant_id']}/"
+        f"/var/lib/enroute/objects/data/repos/{credential['tenant_id']}/"
         f"{result['repository_id']}"
     )
     active = result["active_generation"]

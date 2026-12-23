@@ -1,6 +1,6 @@
 # ADR-0015: Durable receipts for ref creation
 
-- **Status:** Accepted; amends ADR-0006, ADR-0007, and ADR-0009 as specified below; the capability probes before serving are made per backend instance by [ADR-0026](0026-backend-migration-implementation.md)
+- **Status:** Accepted; amends ADR-0006, ADR-0007, and ADR-0009 as specified below; the capability probes before serving are made per backend instance by [ADR-0026](0026-backend-migration-implementation.md); the Enroute integration is amended by [ADR-0034](0034-enroute-0-4-2.md)
 - **Date:** 2026-10-23
 
 ## Context

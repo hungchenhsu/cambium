@@ -1,4 +1,4 @@
-//! Enroute 0.3.0-ellinden.3 adapter, with wire sources pinned under `vendor/enroute`.
+//! Enroute 0.4.2-ellinden.1 adapter, with wire sources pinned under `vendor/enroute`.
 
 use std::{sync::Arc, time::Duration};
 
@@ -195,8 +195,8 @@ impl EnrouteBackend {
                 rejection: Some(RefRejection::InvalidName),
             });
         }
-        // Enroute expresses an unconditional put through a read and CAS retry.
-        // An absent-delete must never become its unconditional-delete encoding.
+        // Enroute expresses an unconditional put or delete through a read and
+        // CAS retry: it refuses a delete that does not name the old object.
         if update.new.is_none() && update.expected == RefExpectation::Absent {
             return Ok(RefOutcome {
                 name: update.name.clone(),
@@ -210,9 +210,14 @@ impl EnrouteBackend {
             let old = match &update.expected {
                 RefExpectation::At(oid) => Some(oid.clone()),
                 RefExpectation::Absent => None,
-                RefExpectation::Any if update.new.is_none() => None,
                 RefExpectation::Any => self.current_ref(id, &update.name).await?,
             };
+            if old.is_none() && update.new.is_none() {
+                return Ok(RefOutcome {
+                    name: update.name.clone(),
+                    rejection: None,
+                });
+            }
             let response = self
                 .refs()
                 .update_refs(api::UpdateRefsRequest {
@@ -222,6 +227,7 @@ impl EnrouteBackend {
                         old_object_id: old.as_ref().map(oid),
                         new_object_id: update.new.as_ref().map(oid),
                     }],
+                    atomic: false,
                 })
                 .await
                 .map_err(map_status)?
@@ -249,12 +255,12 @@ impl EnrouteBackend {
                         Ok(Reason::NonCommitObject) => Ok(RefRejection::NotACommit),
                         Ok(Reason::NonFastForward) => Ok(RefRejection::Stale),
                         Ok(Reason::AlreadyExists) => Ok(RefRejection::AlreadyExists),
+                        Ok(Reason::DeleteCurrent) => Ok(RefRejection::DefaultBranch),
                         _ => Err(BackendError::Internal),
                     }
                 })
                 .transpose()?;
             if update.expected == RefExpectation::Any
-                && update.new.is_some()
                 && matches!(
                     rejection,
                     Some(RefRejection::Stale | RefRejection::AlreadyExists)
@@ -298,6 +304,7 @@ impl Backend for EnrouteBackend {
             .create_repository(api::CreateRepositoryRequest {
                 repo: Some(key(id)),
                 default_branch: default_branch.to_owned(),
+                object_format: api::ObjectFormat::Sha1 as i32,
             })
             .await
             .map_err(map_status)?;
@@ -425,6 +432,7 @@ impl Backend for EnrouteBackend {
             .get_object(api::GetObjectRequest {
                 repo: Some(key(id)),
                 object_id: Some(oid(object_id)),
+                revision: None,
             })
             .await;
         let mut stream = match response {
@@ -627,6 +635,7 @@ impl Backend for EnrouteBackend {
                     remote: Some(api::Remote {
                         url: url.to_string(),
                         credentials,
+                        address_overrides: Vec::new(),
                     }),
                     refs: copies
                         .iter()

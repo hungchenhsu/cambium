@@ -128,6 +128,8 @@ pub enum RefRejection {
     MissingObject,
     InvalidName,
     NotACommit,
+    /// The update deletes the branch that `HEAD` names, and this backend keeps it.
+    DefaultBranch,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

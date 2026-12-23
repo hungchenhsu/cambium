@@ -1,6 +1,6 @@
 # Ephemeral branches and storage reclamation
 
-The Phase 1a lifecycle uses the pinned Enroute `0.3.0-ellinden.3` backend with
+The Phase 1a lifecycle uses the pinned Enroute `0.4.2-ellinden.1` backend with
 [durable creation receipts](adr/0015-durable-ref-creation-receipts.md) and
 [durable seals](adr/0013-sealed-generation-reclamation.md). Unpatched Enroute is
 not compatible. The deployment runs one Ellinden process per SQLite store.
@@ -9,7 +9,8 @@ not compatible. The deployment runs one Ellinden process per SQLite store.
 
 `create_ephemeral_branch` creates an absent branch at a commit and returns its
 `branch_id`. The default TTL is one hour; the configured maximum is seven days.
-A permanent Git branch cannot be adopted by this operation. Ellinden records the
+A permanent Git branch cannot be adopted by this operation, and the default
+branch cannot be ephemeral. Ellinden records the
 creation intent before the backend call; Enroute atomically retains the winning
 or losing result under that branch ID. Losing the response cannot turn another
 writer's permanent branch into an ephemeral branch, even at the same commit.

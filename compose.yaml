@@ -15,13 +15,17 @@ services:
     cap_drop: [ALL]
 
   enroute:
-    image: ellinden-enroute-local:0.3.0-ellinden.3
+    image: ellinden-enroute-local:0.4.2-ellinden.1
     build:
       context: .
       target: enroute
     depends_on:
       initialize:
         condition: service_completed_successfully
+    # Enroute exits when its consensus engine fails and recovers by starting again.
+    # The limit keeps a volume that it cannot read from restarting forever; after
+    # it, `docker compose up -d` starts Enroute again.
+    restart: on-failure:5
     ports:
       - "127.0.0.1:8083:8083"
     networks: [private]

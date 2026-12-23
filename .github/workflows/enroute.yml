@@ -78,6 +78,7 @@ jobs:
         run: |
           cargo test --locked -p enroute-ledger --lib
           cargo test --locked -p enroute-shared state::tests
+          cargo test --locked -p enroute-compute --lib meta::tests
           cargo test --locked -p enroute --test seal
           cargo test --locked -p enroute --test repos deleted_layer_files_are_reclaimed
           cargo build --locked --bin enroute

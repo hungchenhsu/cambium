@@ -1,7 +1,7 @@
 upstream_url = "https://github.com/enroute-sh/enroute.git"
-upstream_commit = "bc0dc6efce9cbbce9a5368e594a9b28f18a12d40"
-version = "0.3.0-ellinden.3"
-patch_sha256 = "685ea4f31093f80873d0748758d3d699ec866bc8846467bee1e2c59eefb7ccc6"
+upstream_commit = "b21941e7664c0c88ff97c6aeb989d13c132f32f9"
+version = "0.4.2-ellinden.1"
+patch_sha256 = "f9e8aa4a96aa87c8a9334d236246d0ac52b5eb29ff25f0ca4c97c2c2d50d10ae"
 
 [copied_sources."signature.rs"]
 source = "crates/api/signature/src/lib.rs"
@@ -9,28 +9,28 @@ sha256 = "5880f9397828b3113e3f1cafafdac050224a084fd86babeb2f78990d8530f9b8"
 
 [copied_sources."proto/enroute/api/v1alpha1/commit.proto"]
 source = "proto/enroute/api/v1alpha1/commit.proto"
-sha256 = "dc1b3eb9212b39a0a003e0436d36704e7a51a37a5d3c52e796aa7d5e56c250bd"
+sha256 = "d5cab20d48de39657ca79c9664f7020adf16dbdc96e1a630b719024980517b16"
 
 [copied_sources."proto/enroute/api/v1alpha1/object.proto"]
 source = "proto/enroute/api/v1alpha1/object.proto"
-sha256 = "cb203b057ba72fe0f034aa88c406e89b026519884fad068ba3c43d9743034aa2"
+sha256 = "f50eea091be803db8043e3b1257650cf355015708ffd8b428c025d358328666a"
 
 [copied_sources."proto/enroute/api/v1alpha1/ref.proto"]
 source = "proto/enroute/api/v1alpha1/ref.proto"
-sha256 = "f5c9378d0a96b7559d16892f4c71192badea25baaefaeec6dca3b87c5cec53d1"
+sha256 = "01f1798682d326b7ec558a691fa27ddf000fd7ef95589632332620904538d2fc"
 
 [copied_sources."proto/enroute/api/v1alpha1/repository.proto"]
 source = "proto/enroute/api/v1alpha1/repository.proto"
-sha256 = "860c687ef9e90fdd04b6915c37e25838a8d26ffc7a28e6532aa4c4ddd76c181d"
+sha256 = "a44ff6a97a4ec23744786f9a8cf366c457e5418d7eccb74d6ee6b2b5c0f8ad43"
 
 [copied_sources."proto/enroute/api/v1alpha1/sync.proto"]
 source = "proto/enroute/api/v1alpha1/sync.proto"
-sha256 = "deafac9150e16823b3a5fe5aa199ac7d59e94c661682e12a70aa93c0f61356ab"
+sha256 = "edfd46c403749672ab82a90348a20803264fee20130828d2d5cc0bc7658b8bb3"
 
 [copied_sources."proto/enroute/common/v1alpha1/common.proto"]
 source = "proto/enroute/common/v1alpha1/common.proto"
-sha256 = "bf437ba8a8097f8b5f97943f1420d56b13f51ed354217ad0208d5d33cddec7b0"
+sha256 = "38e72b10290453f918d3537ee90d760a26a038a52cae085ae6b4feac71ed1068"
 
 [copied_sources."proto/enroute/hook/v1alpha1/hook.proto"]
 source = "proto/enroute/hook/v1alpha1/hook.proto"
-sha256 = "a87ac887157c7d7a21d8cf6fef379564f9bb65acd7f345fa3e626d751338d384"
+sha256 = "3a7a04d8ffd497cb30528f961d93efbac40fbdec3cddedaa013ad8cdfdb2f70e"

@@ -1,7 +1,7 @@
-# Enroute 0.3.0-ellinden.3
+# Enroute 0.4.2-ellinden.1
 
 This directory distributes an Apache-2.0 patch to
-[Enroute 0.3.0](https://github.com/enroute-sh/enroute/tree/bc0dc6efce9cbbce9a5368e594a9b28f18a12d40).
+[Enroute 0.4.2](https://github.com/enroute-sh/enroute/tree/b21941e7664c0c88ff97c6aeb989d13c132f32f9).
 The upstream copyright and attribution are retained in `LICENSE` and `NOTICE`.
 Ellinden's patch is also licensed under Apache-2.0. It has not been submitted to
 upstream, and upstream does not maintain this variant.
@@ -23,10 +23,11 @@ cd target/enroute
 cargo build --locked
 cargo test --locked -p enroute-ledger --lib
 cargo test --locked -p enroute-shared state::tests
+cargo test --locked -p enroute-compute --lib meta::tests
 cargo test --locked -p enroute --test seal
 ```
 
-Enroute's own `rust-toolchain.toml` pins Rust 1.98.1. Run Cargo from that directory
+Enroute's own `rust-toolchain.toml` pins Rust 1.100.0. Run Cargo from that directory
 to use the upstream pin; Ellinden's workspace uses its own toolchain. From the
 Ellinden root, `python3 scripts/prepare_enroute.py --verify` checks an existing
 prepared source tree. Ignored build output under `target/` is allowed.
@@ -44,23 +45,29 @@ and `heapless` 0.8.0, none of whose code is called.
 
 ## Contract
 
-The patch implements [ADR-0013](../../docs/adr/0013-sealed-generation-reclamation.md).
+The patch implements [ADR-0013](../../docs/adr/0013-sealed-generation-reclamation.md),
+as [ADR-0034](../../docs/adr/0034-enroute-0-4-2.md) carries it to Enroute 0.4.
 `enroute.api.v1alpha1.RepositoryService/SealRepository` orders a seal in the
 repository's replicated log and returns after it has been applied. The seal
 is idempotent and irreversible for that incarnation. Reads and deletion remain
 available. A missing repository returns gRPC `NOT_FOUND`.
 
 The ledger refuses every later `Commit`, including ref-only updates, layer-only
-publication, API changesets, and a git push admitted before sealing. API writes
+publication, API changesets, fetches from a remote, a new default branch, and a
+git push admitted before sealing. API writes
 return `FAILED_PRECONDITION` with `repository sealed`; git receive-pack reports
 the same refusal for its refs. No client-side fence is needed for this guarantee.
 Deleting and recreating the key creates an empty, unsealed incarnation.
 
-The persisted representation adds protobuf fields and one flag in the existing
-ledger counters. Tests cover followers, state-store encoding, log replay,
-installed snapshots, restart, late git pushes, reads, and new incarnations.
+The persisted representation adds protobuf fields, one key kind and one flag in the
+existing ledger counters. Added field numbers and enum values start at 1001,
+clear of upstream's. Tests cover followers, merged changes for a follower that
+fell behind, commands decided before a seal and ordered after it, state-store
+encoding, log replay, installed snapshots, restart, late git pushes, reads, and
+new incarnations.
 The snapshot is unchanged by a refused write. Upload generation advancement
-and deletion remain possible; layer replacement is a `Commit` and is refused.
+and deletion remain possible; layer replacement is a `Commit` and is refused, so
+background maintenance skips a sealed repository.
 An already uploaded but uncommitted layer is not published into the repository.
 For each deleted sealed incarnation, the sweeper retains a small trash marker
 even after the object prefix becomes empty. This lets a later sweep discover

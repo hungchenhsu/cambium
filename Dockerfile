@@ -2,7 +2,7 @@
 # Both programs are linked statically against musl, so the images hold nothing
 # but them and their data files (ADR-0033). The packages that apk installs are
 # used only to build.
-FROM rust:1.98.1-alpine3.23@sha256:94a43bda4fd9b71fa3a74621c0982a646f83c7d1a3ba52bb4b7ddfd76d4dca93 AS enroute-build
+FROM rust:1.100.0-alpine3.23@sha256:9577a4edf61be25721f5fa4006ad463b83ea52c0a17c6e6b673c72c794aee738 AS enroute-build
 RUN apk add --no-cache bash binutils cmake g++ git linux-headers make musl-dev perl python3
 WORKDIR /build
 COPY scripts/prepare_enroute.py scripts/root_certificates.py scripts/third_party_notices.py scripts/

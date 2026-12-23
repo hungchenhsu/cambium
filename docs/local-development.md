@@ -75,6 +75,10 @@ ENROUTE_HOOK_SIGNING_KEY="$(cat .ellinden/hook-signing.pem)" \
   --config "file://$PWD/examples/enroute-local.toml" serve
 ```
 
+Enroute exits with status 70 when its consensus engine fails, and recovers by starting again.
+For anything longer than a trial, run it under a supervisor that restarts it, such
+as systemd with `Restart=on-failure`.
+
 In another terminal:
 
 ```sh
