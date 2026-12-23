@@ -17,8 +17,7 @@ python3 scripts/package_self_host.py target/packages
 ```
 
 On Linux, add `--build-in-container` to build in the Debian 12 images that the
-[Dockerfile](../Dockerfile) pins for each toolchain, as CI does; this needs
-rootful Docker. A Linux build on a newer distribution may fail the glibc check
+script pins for each toolchain, as CI does; this needs rootful Docker. A Linux build on a newer distribution may fail the glibc check
 below, which also needs `readelf` from binutils.
 
 If an earlier `scripts/prepare_enroute.py` run stopped partway, the script
@@ -82,15 +81,15 @@ the crate to `REVIEWED` in the script. Which licenses are allowed is a separate
 check ([ADR-0024](adr/0024-apache-only-licensing.md),
 [ADR-0031](adr/0031-third-party-licenses-in-releases.md)).
 
-The images hold the same files in `/usr/share/licenses/third-party/`. Their
-build also stops if a Debian package has no `copyright` file in
-`/usr/share/doc`, and lists the installed packages with their source packages
-and versions in `/usr/share/licenses/debian-packages.tsv`.
+The images hold the same kind of files in `/usr/share/licenses/third-party/`,
+with those of the `ellinden-container` helper, and the licenses of musl and of
+the root certificates next to them.
 
 ## Container images
 
 The [Dockerfile](../Dockerfile) has separate `ellinden` and `enroute` runtime
-targets. The [Compose workflow](../.github/workflows/compose.yml) already
+targets. Both start from an empty base and hold static programs, without a shell
+or a distribution ([ADR-0033](adr/0033-minimal-container-images.md)). The [Compose workflow](../.github/workflows/compose.yml) already
 builds both targets when the crates, backend pin or container files change and
 runs them together end to end, so this workflow does not build them again. To build on a machine with Docker:
 
@@ -120,11 +119,9 @@ Before any archive or image is distributed, it also needs:
   release build records the revision in a label.
 - [x] Enroute's modification notice and patch (`vendor/enroute/README.md` and
   the pinned patch), as Apache-2.0 §4 requires for a modified work.
-- [x] For images: the notices of the Debian packages, and the source that
-  [ADR-0031](adr/0031-third-party-licenses-in-releases.md) requires. The release
-  build attaches the source of every Debian package in the images, including
-  those that updates replaced in the base layer, which was
-  about 350 MB in December 2026. The images contain no Git.
+- [x] For images: the notices of musl and of the root certificates. The images
+  contain no distribution packages and no Git, so no source has to be attached
+  ([ADR-0033](adr/0033-minimal-container-images.md)).
 - [ ] Reproducible binaries, so a third party can recompute the digest. A
   pre-alpha preview may ship without them (ADR-0030).
 - [x] The repository settings that ADR-0030 lists, checked and recorded in

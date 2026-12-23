@@ -1,6 +1,6 @@
 # ADR-0032: Image packages are public from the first push
 
-- **Status:** Accepted; amends [ADR-0030](0030-preview-release-packaging.md) and [ADR-0031](0031-third-party-licenses-in-releases.md)
+- **Status:** Accepted; amends [ADR-0030](0030-preview-release-packaging.md) and [ADR-0031](0031-third-party-licenses-in-releases.md); the images need no Debian source since [ADR-0033](0033-minimal-container-images.md)
 - **Date:** 2026-12-23
 
 ## Context

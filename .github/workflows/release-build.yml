@@ -22,14 +22,17 @@ on:
       - Cargo.toml # sets the version
       - .github/workflows/release-build.yml
       - .github/actions/**
-      - scripts/debian_sources.sh
       - scripts/oci_index.py
       - scripts/release_check.py
       - scripts/release_compose.py
       - scripts/tests/test_release.py
       - release/**
       - Dockerfile
+      - .dockerignore
       - compose.yaml
+      - deploy/**
+      - crates/ellinden-container/**
+      - scripts/root_certificates.py
 
 permissions:
   contents: read
@@ -147,41 +150,17 @@ jobs:
               --target "$target" \
               --platform "linux/$ARCH" \
               --pull --provenance=false --sbom=false \
-              --build-arg "VERSION=$VERSION" \
               --label "org.opencontainers.image.source=https://github.com/$REPOSITORY" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --label "org.opencontainers.image.version=$VERSION" \
-              --label "io.github.hungchenhsu.ellinden.debian-sources=https://github.com/$REPOSITORY/releases/tag/v$VERSION" \
               "${extra[@]}" \
               --output "type=oci,dest=$RUNNER_TEMP/images/$target-$ARCH.tar"
-          done
-      - name: Download the source of the images' Debian packages
-        # Built on the stage that both images above share. The comparison stops
-        # the run if the builder made that stage again with other packages.
-        run: |
-          docker buildx build . --target debian-sources --platform "linux/$ARCH" \
-            --provenance=false --sbom=false \
-            --build-arg "VERSION=$VERSION" \
-            --output "type=local,dest=$RUNNER_TEMP/debian-sources"
-          for target in ellinden enroute; do
-            for list in debian-packages debian-base-packages; do
-              python3 scripts/oci_index.py --print-file \
-                "$RUNNER_TEMP/images/$target-$ARCH.tar" "usr/share/licenses/$list.tsv" \
-                | cmp - "$RUNNER_TEMP/debian-sources/$list-$ARCH.tsv"
-            done
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: images-${{ matrix.arch }}
           path: ${{ runner.temp }}/images/*.tar
           if-no-files-found: error
-          retention-days: ${{ github.event_name == 'pull_request' && 1 || 7 }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: debian-sources-${{ matrix.arch }}
-          path: ${{ runner.temp }}/debian-sources/
-          if-no-files-found: error
-          compression-level: 0
           retention-days: ${{ github.event_name == 'pull_request' && 1 || 7 }}
 
   assemble:
@@ -210,10 +189,6 @@ jobs:
           pattern: images-*
           path: ${{ runner.temp }}/images
           merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: debian-sources-*
-          path: ${{ runner.temp }}/debian-sources
       - name: Build each image's multi-platform index
         id: index
         run: |
@@ -230,21 +205,6 @@ jobs:
           enroute="$(index enroute "Enroute $ENROUTE_VERSION as patched and pinned by Ellinden $VERSION. Not an upstream Enroute release.")"
           echo "ellinden=$ellinden" >> "$GITHUB_OUTPUT"
           echo "enroute=$enroute" >> "$GITHUB_OUTPUT"
-      - name: Pack the Debian source
-        # Both platforms mostly have the same files; a file that differs under
-        # the same name stops the run.
-        run: |
-          mkdir "$RUNNER_TEMP/sources"
-          for arch in amd64 arm64; do
-            for file in "$RUNNER_TEMP/debian-sources/debian-sources-$arch"/*; do
-              target="$RUNNER_TEMP/sources/$(basename "$file")"
-              [ ! -e "$target" ] || cmp "$file" "$target"
-              cp "$file" "$target"
-            done
-          done
-          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 \
-            -C "$RUNNER_TEMP/sources" -cf "$RUNNER_TEMP/assets/ellinden-$VERSION-debian-sources.tar" .
-          du -h "$RUNNER_TEMP/assets/ellinden-$VERSION-debian-sources.tar"
       - name: Write the Compose file that runs the images by digest
         env:
           ELLINDEN_DIGEST: ${{ steps.index.outputs.ellinden }}
@@ -263,7 +223,6 @@ jobs:
             "ellinden-$VERSION-aarch64-apple-darwin.tar.gz" \
             "ellinden-$VERSION-aarch64-unknown-linux-gnu.tar.gz" \
             "ellinden-$VERSION-compose.yaml" \
-            "ellinden-$VERSION-debian-sources.tar" \
             "ellinden-$VERSION-x86_64-pc-windows-msvc.zip" \
             "ellinden-$VERSION-x86_64-unknown-linux-gnu.tar.gz" | LC_ALL=C sort)"
           actual="$(LC_ALL=C ls -1)"

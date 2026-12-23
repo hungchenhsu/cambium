@@ -5,6 +5,7 @@ on:
     paths:
       - Dockerfile
       - .dockerignore
+      - LICENSE-APACHE
       - compose.yaml
       - deploy/**
       - examples/agent-loop.py
@@ -13,6 +14,7 @@ on:
       - scripts/verify_compose.py
       - scripts/compose_backup.py
       - scripts/prepare_enroute.py
+      - scripts/root_certificates.py
       - scripts/third_party_notices.py
       - vendor/enroute/**
       - crates/**
@@ -26,6 +28,7 @@ on:
     paths:
       - Dockerfile
       - .dockerignore
+      - LICENSE-APACHE
       - compose.yaml
       - deploy/**
       - examples/agent-loop.py
@@ -34,6 +37,7 @@ on:
       - scripts/verify_compose.py
       - scripts/compose_backup.py
       - scripts/prepare_enroute.py
+      - scripts/root_certificates.py
       - scripts/third_party_notices.py
       - vendor/enroute/**
       - crates/**

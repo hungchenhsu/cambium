@@ -86,30 +86,6 @@ class IndexTests(unittest.TestCase):
             oci_index.check(self.root / "a", digest)
 
 
-    def test_reads_a_file_from_the_topmost_layer(self) -> None:
-        layout = self.root / "layered"
-        layers = []
-        for files in ({"etc/list": b"old", "only": b"below"}, {"./etc/list": b"new"}):
-            data = io.BytesIO()
-            with tarfile.open(fileobj=data, mode="w:gz") as layer:
-                for name, content in files.items():
-                    member = tarfile.TarInfo(name)
-                    member.size = len(content)
-                    layer.addfile(member, io.BytesIO(content))
-            layers.append({"mediaType": "layer", **put(layout, data.getvalue())})
-        config = put(layout, b'{"architecture": "amd64", "os": "linux"}')
-        manifest = put(layout, json.dumps({"config": config, "layers": layers}).encode())
-        (layout / "index.json").write_text(json.dumps(
-            {"manifests": [{"mediaType": oci_index.MANIFEST, **manifest}]}))
-        with tarfile.open(self.root / "layered.tar", "w") as bundle:
-            bundle.add(layout, arcname=".")
-        for name, content in (("etc/list", b"new"), ("only", b"below")):
-            self.assertEqual(
-                oci_index.read_file(self.root / "layered.tar", name), content)
-        with self.assertRaisesRegex(ValueError, "No absent"):
-            oci_index.read_file(self.root / "layered.tar", "absent")
-
-
 class ComposeTests(unittest.TestCase):
     def test_runs_the_same_services_by_digest(self) -> None:
         source = (ROOT / "compose.yaml").read_text()

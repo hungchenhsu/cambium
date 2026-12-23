@@ -5,7 +5,7 @@ services:
     build:
       context: .
       target: ellinden
-    entrypoint: ["python3", "/usr/local/bin/initialize.py"]
+    entrypoint: ["ellinden-container", "initialize"]
     volumes:
       - metadata:/var/lib/ellinden
       - hook-key:/run/ellinden-hook
@@ -33,7 +33,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     healthcheck:
-      test: [CMD, python3, -c, "import socket; socket.create_connection(('127.0.0.1', 8082), 2).close()"]
+      test: [CMD, ellinden-container, connect, "127.0.0.1:8082"]
       interval: 2s
       timeout: 3s
       retries: 60
@@ -58,7 +58,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     healthcheck:
-      test: [CMD, python3, -c, "import http.client; c = http.client.HTTPConnection('127.0.0.1', 8080, timeout=2); c.request('GET', '/mcp'); assert c.getresponse().status == 401"]
+      test: [CMD, ellinden-container, check-ellinden]
       interval: 2s
       timeout: 3s
       retries: 60

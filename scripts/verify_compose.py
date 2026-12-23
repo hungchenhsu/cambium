@@ -10,6 +10,7 @@ repositories and volumes. Docker must use the same compose project as the demo.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 import subprocess
@@ -58,6 +59,24 @@ def inspect(service: str) -> dict[str, Any]:
     return json.loads(docker("inspect", container))[0]
 
 
+def backend_files(directory: str) -> list[str]:
+    """List the files below a directory in Enroute's running container."""
+    return docker(
+        "compose", "exec", "-T", "enroute", "ellinden-container", "list", directory,
+    ).splitlines()
+
+
+def reaches(network: str, image: str, address: str) -> bool:
+    """Whether a new container on a network can open a TCP connection."""
+    code = subprocess.run([
+        "docker", "run", "--rm", "--network", network,
+        "--entrypoint", "ellinden-container", image, "connect", address,
+    ], cwd=ROOT).returncode
+    if code not in (0, 3):
+        raise RuntimeError(f"The connection check itself failed with {code}")
+    return code == 0
+
+
 def main(args: argparse.Namespace) -> None:
     """Check actual routes, mounts, network separation, and reclaimed files."""
     version = docker("version", "--format", "{{.Server.Version}}")
@@ -79,27 +98,17 @@ def main(args: argparse.Namespace) -> None:
     mounts = {item["Destination"]: item for item in backend["Mounts"]}
     assert "/var/lib/ellinden" not in mounts
     assert not mounts["/run/ellinden-hook"]["RW"]
-    assert docker(
-        "compose", "exec", "-T", "enroute", "python3", "-c",
-        "from pathlib import Path; "
-        "assert not Path('/var/lib/ellinden/state/metadata.sqlite').exists(); "
-        "assert not Path('/var/lib/ellinden/state/responses.key').exists()",
-    ) == ""
+    # The same command lists Enroute's layer files below, so it does list files.
+    assert backend_files("/var/lib/ellinden") == []
     networks = backend["NetworkSettings"]["Networks"]
     assert len(networks) == 1
     network_name, attachment = next(iter(networks.items()))
     network = json.loads(docker("network", "inspect", network_name))[0]
     assert network["Driver"] == "bridge"
     assert network_name != "bridge"
-    probe = (
-        "import socket; "
-        "s = socket.socket(); s.settimeout(2); "
-        f"assert s.connect_ex(({attachment['IPAddress']!r}, 8082)) != 0"
-    )
-    docker(
-        "run", "--rm", "--network", "bridge", "--entrypoint", "python3",
-        service["Config"]["Image"], "-c", probe,
-    )
+    grpc = f"{attachment['IPAddress']}:8082"
+    assert reaches(network_name, service["Config"]["Image"], grpc)
+    assert not reaches("bridge", service["Config"]["Image"], grpc)
     for path in ["/mcp", "/v1/operations/list_repositories"]:
         assert request(api + path)[0] == 401
     git_info = result["git_url"] + "/info/refs?service=git-upload-pack"
@@ -142,19 +151,14 @@ def main(args: argparse.Namespace) -> None:
         f"{result['repository_id']}"
     )
     active = result["active_generation"]
-    files = (
-        "from pathlib import Path; import json; "
-        f"p = Path({prefix!r}); "
-        "print(json.dumps({d.name: len(list(d.rglob('*.layer'))) "
-        "for d in p.glob('g*')}))"
-    )
     deadline = time.monotonic() + 30
     while True:
-        counts = json.loads(docker(
-            "compose", "exec", "-T", "enroute", "python3", "-c", files,
-        ))
-        old = sum(counts.get(f"g{number}", 0) for number in range(1, active))
-        if old == 0 and counts.get(f"g{active}", 0) > 0:
+        counts = Counter(
+            path.removeprefix(f"{prefix}/").split("/")[0]
+            for path in backend_files(prefix) if path.endswith(".layer")
+        )
+        old = sum(counts[f"g{number}"] for number in range(1, active))
+        if old == 0 and counts[f"g{active}"] > 0:
             break
         if time.monotonic() >= deadline:
             raise TimeoutError(f"Layer cleanup did not finish: {counts}")

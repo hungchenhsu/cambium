@@ -28,7 +28,7 @@ The workspace pins Rust 1.99.1 and cargo-deny 0.20.2. CI includes the DCO workfl
 | Rust workspace | `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`; `cargo test --workspace --all-features --locked` | `.github/workflows/ci.yml` |
 | Crate licenses or dependencies | `python3 scripts/check_licenses.py` | ADR-0024, `deny.toml` |
 | `Cargo.lock`, `vendor/enroute/` | `cargo deny --locked --all-features check advisories`; for Enroute, the command in the workflow | `.github/workflows/security.yml` |
-| `Dockerfile` | n/a: the workflow builds the images' shared stage and scans its Debian packages with Grype | `.github/workflows/security.yml` |
+| `Dockerfile`, `compose.yaml`, `crates/ellinden-container/` | The Compose end-to-end check; the images hold no distribution packages (ADR-0033) | `.github/workflows/compose.yml` |
 | License checker or policy | `python3 -m unittest discover -s scripts/tests -v` plus the license check above | `scripts/tests/test_license_policy.py` |
 | Other `scripts/` | `python3 -m unittest discover -s scripts/tests -v` | `.github/workflows/ci.yml` |
 

@@ -44,9 +44,12 @@ VOLUMES = (
     ("enroute-data", "enroute", "/var/lib/enroute", ("node",)),
 )
 # Written into the metadata volume before extraction and removed only after
-# every archive is in place. deploy/initialize.py refuses to start while it
-# exists, so a failed restore cannot be started by accident.
-INCOMPLETE = "/var/lib/ellinden/.restore-incomplete"
+# every archive is in place. Initialization refuses to start while it exists,
+# so a failed restore cannot be started by accident.
+BEGIN, FINISH = "begin-restore", "finish-restore"
+# The images' own helper, crates/ellinden-container, and its answer "no".
+HELPER = "ellinden-container"
+NO = 3
 
 
 def compose(*args: str, stdin=None, stdout=None) -> None:
@@ -63,14 +66,14 @@ def containers(*services: str) -> str:
 
 
 def in_volume(service: str, *command: str, stdin=None, stdout=None) -> None:
-    """Run a command in a one-off container with the service's image and volumes.
+    """Run a helper command in a one-off container of the service.
 
     Archives stream over stdin and stdout, so the host directory needs no
     permissions for the containers' unprivileged user.
     """
     compose(
-        "run", "--rm", "--no-deps", "-T", "--entrypoint", command[0],
-        service, *command[1:], stdin=stdin, stdout=stdout,
+        "run", "--rm", "--no-deps", "-T", "--entrypoint", HELPER,
+        service, *command, stdin=stdin, stdout=stdout,
     )
 
 
@@ -115,7 +118,7 @@ def backup(directory: Path, restart: bool) -> None:
             path = directory / f"{name}.tar"
             with path.open("xb") as output:
                 path.chmod(0o600)
-                in_volume(service, "tar", "-C", mount, "-cf", "-", ".", stdout=output)
+                in_volume(service, "archive", mount, stdout=output)
                 output.flush()
                 os.fsync(output.fileno())
             check_archive(path, required)
@@ -153,21 +156,19 @@ def restore(directory: Path) -> None:
     for name, service, mount, _ in VOLUMES:
         # Refuse to mix a backup into existing state.
         try:
-            in_volume(
-                service, "python3", "-c",
-                f"import os, sys; sys.exit(3 if os.listdir({mount!r}) else 0)",
-            )
+            in_volume(service, "is-empty", mount)
         except subprocess.CalledProcessError as error:
-            if error.returncode == 3:
+            if error.returncode == NO:
                 raise SystemExit(
                     f"The {name} volume is not empty; remove the deployment first"
                 ) from None
             raise
-    in_volume("ellinden", "python3", "-c", f"open({INCOMPLETE!r}, 'x').close()")
+    in_volume("ellinden", BEGIN)
     for name, service, mount, _ in VOLUMES:
         with (directory / f"{name}.tar").open("rb") as source:
-            in_volume(service, "tar", "-C", mount, "-xpf", "-", stdin=source)
-    in_volume("ellinden", "python3", "-c", f"import os; os.remove({INCOMPLETE!r})")
+            size = str(os.fstat(source.fileno()).st_size)
+            in_volume(service, "extract", mount, size, stdin=source)
+    in_volume("ellinden", FINISH)
     compose("up", "-d", "--wait")
     print(json.dumps({"restored": str(directory)}, sort_keys=True))
 

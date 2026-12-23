@@ -1,6 +1,6 @@
 # ADR-0030: How the preview is packaged and published
 
-- **Status:** Accepted; the images of abandoned versions are amended by [ADR-0031](0031-third-party-licenses-in-releases.md), which also covers third-party licenses; when the image packages become public is amended by [ADR-0032](0032-image-packages-are-public-from-the-first-push.md)
+- **Status:** Accepted; the images of abandoned versions are amended by [ADR-0031](0031-third-party-licenses-in-releases.md), which also covers third-party licenses; when the image packages become public is amended by [ADR-0032](0032-image-packages-are-public-from-the-first-push.md); the base of the container images is amended by [ADR-0033](0033-minimal-container-images.md)
 - **Date:** 2026-12-21
 
 ## Context

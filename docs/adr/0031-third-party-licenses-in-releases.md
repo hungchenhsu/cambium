@@ -1,6 +1,6 @@
 # ADR-0031: Third-party licenses in release artifacts
 
-- **Status:** Accepted; amends [ADR-0030](0030-preview-release-packaging.md); when the image packages become public is amended by [ADR-0032](0032-image-packages-are-public-from-the-first-push.md)
+- **Status:** Accepted; amends [ADR-0030](0030-preview-release-packaging.md); when the image packages become public is amended by [ADR-0032](0032-image-packages-are-public-from-the-first-push.md); the Debian packages in the images are removed by [ADR-0033](0033-minimal-container-images.md)
 - **Date:** 2026-12-23
 
 ## Context
