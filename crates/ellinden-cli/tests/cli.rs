@@ -87,7 +87,11 @@ struct Outcome {
 }
 
 async fn cli(args: &[&str], token: Option<&str>, stdin: &str) -> Outcome {
-    let mut input = stdin.as_bytes();
+    cli_with_stdin(args, token, stdin.as_bytes()).await
+}
+
+async fn cli_with_stdin(args: &[&str], token: Option<&str>, stdin: &[u8]) -> Outcome {
+    let mut input = stdin;
     let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
     let status = run_with_locale(
         std::iter::once("ellinden-cli").chain(args.iter().copied()),
@@ -317,6 +321,66 @@ async fn token_and_input_files_are_read_and_trimmed() {
         Some("Bearer from-file")
     );
     assert_eq!(seen[0].body, r#"{"repository_id":"rep_01"}"#);
+}
+
+/// Windows tools may write a UTF-8 byte order mark, and Windows PowerShell's
+/// `>` writes UTF-16.
+#[tokio::test]
+async fn byte_order_marks_are_dropped_and_utf16_is_refused() {
+    let (url, seen) = server(200, "", "{}".to_owned()).await;
+    let directory = tempfile::tempdir().unwrap();
+    let utf16 = |text: &str| -> Vec<u8> {
+        let units = std::iter::once(0xFEFF).chain(text.encode_utf16());
+        units.flat_map(u16::to_le_bytes).collect()
+    };
+    let body = r#"{"repository_id":"rep_01"}"#;
+    let write = |name: &str, bytes: &[u8]| {
+        let path = directory.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path.to_str().unwrap().to_owned()
+    };
+    let token = write("token", b"\xEF\xBB\xBFfrom-file\r\n");
+    let input = write("input", format!("\u{feff}{body}\r\n").as_bytes());
+    let wide_token = write("wide-token", &utf16("from-file\r\n"));
+    let wide_input = write("wide-input", &utf16(body));
+    let unmarked_token = write("unmarked-token", &utf16("from-file\r\n")[2..]);
+    let call = async |token: &str, input: &str, stdin: &[u8]| {
+        let args = [
+            "--url",
+            &url,
+            "--token-file",
+            token,
+            "call",
+            "get_repository",
+            "--input",
+            input,
+        ];
+        cli_with_stdin(&args, None, stdin).await
+    };
+
+    let bom = format!("\u{feff}{body}");
+    for (input, stdin) in [(format!("@{input}"), ""), ("-".to_owned(), bom.as_str())] {
+        let out = call(&token, &input, stdin.as_bytes()).await;
+        assert_eq!(out.status, exit::SUCCESS, "{}", out.stderr);
+        let request = seen.lock().unwrap().pop().unwrap();
+        assert_eq!(
+            request.header("authorization").as_deref(),
+            Some("Bearer from-file")
+        );
+        assert_eq!(request.body, body);
+    }
+
+    for (token, input) in [
+        (&wide_token, "{}".to_owned()),
+        (&unmarked_token, "{}".to_owned()),
+        (&token, format!("@{wide_input}")),
+        (&token, "-".to_owned()),
+    ] {
+        let out = call(token, &input, &utf16(body)).await;
+        assert_eq!(out.status, exit::USAGE);
+        assert!(out.stderr.contains("is not UTF-8 text"), "{}", out.stderr);
+    }
+    assert!(seen.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

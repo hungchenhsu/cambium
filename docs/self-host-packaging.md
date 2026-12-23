@@ -43,12 +43,15 @@ This is not yet a complete set of distribution notices; see
 
 On Windows the script builds `ellinden-cli` only and packs `bin/ellinden-cli.exe`
 and `LICENSE-APACHE` into `ellinden-<version>-<target>.zip`. The server runs
-from the container images there (ADR-0030).
+from the container images there (ADR-0030). The C runtime is linked into the
+client, so it runs without the Visual C++ Redistributable. The script passes
+that flag through Cargo's `--config`, which a `RUSTFLAGS` variable overrides.
 
 The script extracts the archive, runs each binary with `--version`, checks the
 bundled non-binary files against the checkout, then prints the archive's
 SHA-256 digest. On Linux it also refuses a binary that needs a shared library
-other than glibc's and `libgcc_s`, or a glibc symbol newer than 2.36. CI builds
+other than glibc's and `libgcc_s`, or a glibc symbol newer than 2.36, and on
+Windows a binary that needs a Visual C++ runtime DLL. CI builds
 on Linux x86_64 and arm64, macOS arm64 and Windows x86_64, each for its native
 runner. A self-host still needs the Git version in the
 [local deployment guide](local-development.md) and the runtime libraries for

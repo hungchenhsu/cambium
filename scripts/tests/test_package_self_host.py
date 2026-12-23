@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import struct
 import subprocess
 import tarfile
 import tempfile
@@ -221,6 +222,67 @@ class LinuxBinaryTests(unittest.TestCase):
         version = (backend["version"] if name == "enroute"
                    else workspace["workspace"]["package"]["version"])
         return f"{name} {version}\n"
+
+
+def pe_image(imports: list[str], delayed: list[str] | None = None) -> bytes:
+    """Build the parts of a PE32+ image that name its imported DLLs."""
+    base, raw = 0x1000, 0x200
+    tables, names = b"", b""
+    lists = [(imports, 20, 12), (delayed or [], 32, 4)]
+    start = sum((len(dlls) + 1) * width for dlls, width, _ in lists)
+    directories = [(0, 0)] * 16
+    for index, (dlls, width, field) in zip((1, 13), lists):
+        if dlls:
+            directories[index] = (base + len(tables), width * (len(dlls) + 1))
+        for dll in dlls:
+            entry = bytearray(width)
+            struct.pack_into("<I", entry, field, base + start + len(names))
+            tables += entry
+            names += dll.encode() + b"\0"
+        tables += bytes(width)
+    section = tables + names
+    optional = struct.pack("<H", 0x20B) + bytes(106) + struct.pack("<I", 16)
+    optional += b"".join(struct.pack("<II", *entry) for entry in directories)
+    header = b"MZ" + bytes(0x3A) + struct.pack("<I", 0x40) + b"PE\0\0"
+    header += struct.pack("<HHIIIHH", 0x8664, 1, 0, 0, 0, len(optional), 0x22)
+    header += optional
+    header += b".rdata\0\0" + struct.pack(
+        "<IIII", len(section), base, len(section), raw) + bytes(16)
+    return header.ljust(raw, b"\0") + section
+
+
+class WindowsBinaryTests(unittest.TestCase):
+    def check(self, image: bytes) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "ellinden-cli.exe"
+            binary.write_bytes(image)
+            packaging.check_windows_binary(binary)
+
+    def test_accepts_libraries_that_come_with_windows(self) -> None:
+        self.check(pe_image(["KERNEL32.dll", "ws2_32.dll", "ntdll.dll"],
+                            ["bcrypt.dll"]))
+
+    def test_rejects_the_visual_c_runtime(self) -> None:
+        for name in ("VCRUNTIME140.dll", "vcruntime140_1.dll", "MSVCP140.dll"):
+            with self.assertRaisesRegex(ValueError, name):
+                self.check(pe_image(["KERNEL32.dll", name]))
+            with self.assertRaisesRegex(ValueError, name):
+                self.check(pe_image(["KERNEL32.dll"], [name]))
+
+    def test_rejects_an_image_it_cannot_read(self) -> None:
+        # Nothing found must fail, not pass.
+        with self.assertRaisesRegex(ValueError, "no kernel32.dll"):
+            self.check(pe_image([]))
+        with self.assertRaisesRegex(ValueError, "not a PE image"):
+            self.check(b"\x7fELF" + bytes(100))
+
+    def test_only_windows_builds_link_the_runtime_statically(self) -> None:
+        self.assertEqual(packaging.static_crt(NATIVE), [])
+        option, value = packaging.static_crt("x86_64-pc-windows-msvc")
+        self.assertEqual(option, "--config")
+        self.assertEqual(
+            tomllib.loads(value)["target"]["x86_64-pc-windows-msvc"]["rustflags"],
+            ["-C", "target-feature=+crt-static"])
 
 
 class ContainerTests(unittest.TestCase):
