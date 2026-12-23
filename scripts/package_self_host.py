@@ -184,7 +184,7 @@ def build(target: str, images: dict[str, str] | None) -> None:
     try:
         for toolchain, directory, *commands in steps:
             if images:
-                # The pinned rust images have python3 through Mercurial.
+                # The pinned rust images have python3 only as a dependency.
                 script = " && ".join(
                     ["command -v python3", *map(shlex.join, commands)])
                 commands = [in_container(

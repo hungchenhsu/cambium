@@ -31,10 +31,11 @@ SOURCE_CODE = frozenset({
 })
 LICENSE_FILE = re.compile(r"licen[cs]e|copying|unlicense", re.IGNORECASE)
 INTRODUCTION = """\
-The texts below are copied from the crates as published. Where a crate offers
-a choice of licenses, Ellinden uses it under a permissive one. A crate can also
-carry the license of code that is not part of the program, such as a bundled
-library's own tools and tests; some of those texts are the GNU GPL.
+The texts below are copied from the crates as published, except where one is
+marked as a standard text. Where a crate offers a choice of licenses, Ellinden
+uses it under a permissive one. If a text below is the GNU GPL, it is either a
+choice that Ellinden does not use, or it covers files that are not part of the
+program, such as a bundled library's own tools and tests.
 """
 # Shorter files only point to a license; the shortest license texts are longer.
 SHORTEST_LICENSE = 500

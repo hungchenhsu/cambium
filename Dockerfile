@@ -13,7 +13,8 @@ RUN --mount=type=cache,id=enroute-registry,target=/usr/local/cargo/registry \
     && python3 /build/scripts/third_party_notices.py --name enroute --package enroute --output /notices
 
 FROM rust:1.99.1-bookworm@sha256:48b7f435b8fc6378ce43b44f15e3a47fd8919b2825f835c39bd4bd3da50af5b8 AS ellinden-build
-# The notices below need python3, which this image has through Mercurial.
+# The notices below need python3, which this image has only as a dependency.
+RUN command -v python3
 WORKDIR /build
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY scripts/third_party_notices.py scripts/
