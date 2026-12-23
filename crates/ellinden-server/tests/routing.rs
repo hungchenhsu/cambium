@@ -172,18 +172,18 @@ async fn place(metadata: &TestMetadata, repository: &str, instance: &str) {
             )
             .await
             .unwrap();
-            sqlx::raw_sql(&format!(
+            sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
                 "DROP TRIGGER IF EXISTS generation_instance_is_fixed; {update}"
-            ))
+            )))
             .execute(&mut db)
             .await
             .unwrap();
         }
         (None, Some(database)) => {
             let mut db = sqlx::PgConnection::connect(&database.url).await.unwrap();
-            sqlx::raw_sql(&format!(
+            sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
                 "ALTER TABLE generations DISABLE TRIGGER generation_instance_is_fixed; {update}"
-            ))
+            )))
             .execute(&mut db)
             .await
             .unwrap();

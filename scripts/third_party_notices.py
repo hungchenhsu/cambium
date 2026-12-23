@@ -46,6 +46,8 @@ REVIEWED = {
     "fluent-langneg": "Apache-2.0",
     "fxhash": "Apache-2.0",
     "intl_pluralrules": "Apache-2.0",
+    "objc2-core-foundation": "Apache-2.0",
+    "objc2-system-configuration": "Apache-2.0",
     "opentelemetry": "Apache-2.0",
     "opentelemetry-http": "Apache-2.0",
     "opentelemetry-otlp": "Apache-2.0",

@@ -115,7 +115,7 @@ async fn postgres_schema_has_tenant_prefixes_and_refuses_unknown_migrations() {
         ulid::Ulid::new().to_string().to_ascii_lowercase()
     );
     let mut admin = sqlx::PgConnection::connect(&server).await.unwrap();
-    sqlx::query(&format!("CREATE DATABASE {name}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
         .execute(&mut admin)
         .await
         .unwrap();
@@ -237,10 +237,12 @@ async fn postgres_schema_has_tenant_prefixes_and_refuses_unknown_migrations() {
         Err(StoreError::Migration(_))
     ));
     db.close().await.unwrap();
-    sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
-        .execute(&mut admin)
-        .await
-        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DROP DATABASE {name} WITH (FORCE)"
+    )))
+    .execute(&mut admin)
+    .await
+    .unwrap();
 }
 
 /// ADR-0026: upgrading a deployment records every existing generation on the
@@ -272,7 +274,7 @@ async fn upgrading_records_existing_generations_on_the_default_instance() {
         format!("INSERT INTO repositories (tenant_id, id, name, default_branch, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind) VALUES ('ten_00000000000000000000000001', 'rep_00000000000000000000000001', 'old', 'refs/heads/main', 'ready', 1, {actor}, 1, {actor})"),
         format!("INSERT INTO generations (tenant_id, repository_id, number, backend_id, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind) VALUES ('ten_00000000000000000000000001', 'rep_00000000000000000000000001', 1, 'ten_00000000000000000000000001/rep_00000000000000000000000001/g1', 'active', 1, {actor}, 1, {actor})"),
     ] {
-        sqlx::query(&statement).execute(&mut db).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(statement)).execute(&mut db).await.unwrap();
     }
     db.close().await.unwrap();
     let store = SqliteStore::open(&path, TokenSettings::default())
@@ -308,7 +310,7 @@ async fn postgres_upgrade_records_existing_generations_on_the_default_instance()
         ulid::Ulid::new().to_string().to_ascii_lowercase()
     );
     let mut admin = sqlx::PgConnection::connect(&server).await.unwrap();
-    sqlx::query(&format!("CREATE DATABASE {name}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
         .execute(&mut admin)
         .await
         .unwrap();
@@ -332,7 +334,7 @@ async fn postgres_upgrade_records_existing_generations_on_the_default_instance()
         format!("INSERT INTO repositories (tenant_id, id, name, default_branch, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind) VALUES ('ten_00000000000000000000000001', 'rep_00000000000000000000000001', 'old', 'refs/heads/main', 'ready', 1, {actor}, 1, {actor})"),
         format!("INSERT INTO generations (tenant_id, repository_id, number, backend_id, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind) VALUES ('ten_00000000000000000000000001', 'rep_00000000000000000000000001', 1, 'ten_00000000000000000000000001/rep_00000000000000000000000001/g1', 'active', 1, {actor}, 1, {actor})"),
     ] {
-        sqlx::query(&statement).execute(&mut db).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(statement)).execute(&mut db).await.unwrap();
     }
     let store = ellinden_store::PostgresStore::open(&url, TokenSettings::default())
         .await
@@ -357,8 +359,10 @@ async fn postgres_upgrade_records_existing_generations_on_the_default_instance()
     assert_eq!(collation.as_deref(), Some("C"));
     store.close().await;
     db.close().await.unwrap();
-    sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
-        .execute(&mut admin)
-        .await
-        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DROP DATABASE {name} WITH (FORCE)"
+    )))
+    .execute(&mut admin)
+    .await
+    .unwrap();
 }

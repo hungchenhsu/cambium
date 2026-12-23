@@ -36,7 +36,7 @@ impl TestDatabase {
                     ulid::Ulid::new().to_string().to_ascii_lowercase()
                 );
                 let mut admin = sqlx::PgConnection::connect(&server).await.unwrap();
-                sqlx::query(&format!("CREATE DATABASE {name}"))
+                sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
                     .execute(&mut admin)
                     .await
                     .unwrap();
@@ -94,14 +94,14 @@ impl TestDatabase {
                 )
                 .await
                 .unwrap();
-                sqlx::raw_sql(sqlite)
+                sqlx::raw_sql(sqlx::AssertSqlSafe(sqlite.to_owned()))
                     .execute(&mut connection)
                     .await
                     .unwrap();
             }
             Kind::Postgres { url, .. } => {
                 let mut connection = sqlx::PgConnection::connect(url).await.unwrap();
-                sqlx::raw_sql(postgres)
+                sqlx::raw_sql(sqlx::AssertSqlSafe(postgres.to_owned()))
                     .execute(&mut connection)
                     .await
                     .unwrap();
@@ -119,7 +119,7 @@ impl TestDatabase {
                 )
                 .await
                 .unwrap();
-                sqlx::raw_sql(sqlite)
+                sqlx::raw_sql(sqlx::AssertSqlSafe(sqlite.to_owned()))
                     .execute(&mut connection)
                     .await
                     .map(drop)
@@ -127,7 +127,7 @@ impl TestDatabase {
             }
             Kind::Postgres { url, .. } => {
                 let mut connection = sqlx::PgConnection::connect(url).await.unwrap();
-                sqlx::raw_sql(postgres)
+                sqlx::raw_sql(sqlx::AssertSqlSafe(postgres.to_owned()))
                     .execute(&mut connection)
                     .await
                     .map(drop)
@@ -192,10 +192,12 @@ impl Drop for TestDatabase {
                 .unwrap()
                 .block_on(async {
                     let mut admin = sqlx::PgConnection::connect(&server).await?;
-                    sqlx::query(&format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)"))
-                        .execute(&mut admin)
-                        .await
-                        .map(|_| ())
+                    sqlx::query(sqlx::AssertSqlSafe(format!(
+                        "DROP DATABASE IF EXISTS {database} WITH (FORCE)"
+                    )))
+                    .execute(&mut admin)
+                    .await
+                    .map(|_| ())
                 })
         })
         .join();
