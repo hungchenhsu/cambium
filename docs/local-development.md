@@ -43,7 +43,8 @@ not read what an earlier deployment encrypted. If initialization fails, it
 removes the directory it created; if it failed after creating the schema, also
 drop and recreate the database before retrying. Later commands refuse a
 database without Ellinden metadata, so a wrong URL never starts an empty
-deployment. The store requires PostgreSQL 10 or later.
+deployment. The store requires PostgreSQL 10 or later. Ellinden refuses to
+connect while `PGHOSTADDR` is set, because it would replace the URL's host.
 
 One process at a time may write to the database. While `ellinden serve` runs,
 the host `admin` commands are refused with "Another Ellinden server owns this

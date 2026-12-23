@@ -39,7 +39,7 @@ impl TestPostgres {
             data_encoding::HEXLOWER.encode(&suffix)
         );
         let mut admin = sqlx::PgConnection::connect(&server).await.unwrap();
-        sqlx::query(&format!("CREATE DATABASE {name}"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
             .execute(&mut admin)
             .await
             .unwrap();
@@ -78,10 +78,13 @@ impl TestPostgres {
             data_encoding::HEXLOWER.encode(&suffix)
         );
         let mut admin = sqlx::PgConnection::connect(&self.server).await.unwrap();
-        sqlx::query(&format!("CREATE DATABASE {name} TEMPLATE {}", self.name))
-            .execute(&mut admin)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "CREATE DATABASE {name} TEMPLATE {}",
+            self.name
+        )))
+        .execute(&mut admin)
+        .await
+        .unwrap();
         admin.close().await.unwrap();
         let mut url = url::Url::parse(&self.server).unwrap();
         url.set_path(&format!("/{name}"));
@@ -105,10 +108,12 @@ impl Drop for TestPostgres {
                 .unwrap()
                 .block_on(async {
                     let mut admin = sqlx::PgConnection::connect(&server).await?;
-                    sqlx::query(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
-                        .execute(&mut admin)
-                        .await
-                        .map(|_| ())
+                    sqlx::query(sqlx::AssertSqlSafe(format!(
+                        "DROP DATABASE IF EXISTS {name} WITH (FORCE)"
+                    )))
+                    .execute(&mut admin)
+                    .await
+                    .map(|_| ())
                 })
         })
         .join();
@@ -228,7 +233,7 @@ impl TestMetadata {
                 )
                 .await
                 .unwrap();
-                sqlx::raw_sql(sqlite)
+                sqlx::raw_sql(sqlx::AssertSqlSafe(sqlite.to_owned()))
                     .execute(&mut connection)
                     .await
                     .unwrap();
@@ -236,7 +241,7 @@ impl TestMetadata {
             }
             Kind::Postgres(database) => {
                 let mut connection = sqlx::PgConnection::connect(&database.url).await.unwrap();
-                sqlx::raw_sql(postgres)
+                sqlx::raw_sql(sqlx::AssertSqlSafe(postgres.to_owned()))
                     .execute(&mut connection)
                     .await
                     .unwrap();
@@ -265,11 +270,12 @@ impl TestMetadata {
                 assert!(tables.len() > 5, "expected the Ellinden schema: {tables:?}");
                 let mut bytes = Vec::new();
                 for table in tables {
-                    let rows: Vec<String> =
-                        sqlx::query_scalar(&format!("SELECT t::text FROM {table} t"))
-                            .fetch_all(&mut connection)
-                            .await
-                            .unwrap();
+                    let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                        "SELECT t::text FROM {table} t"
+                    )))
+                    .fetch_all(&mut connection)
+                    .await
+                    .unwrap();
                     for row in rows {
                         bytes.extend_from_slice(row.as_bytes());
                         bytes.push(b'\n');
@@ -358,7 +364,7 @@ impl TestMetadata {
                 )
                 .await
                 .unwrap();
-                let result = sqlx::query_scalar(sqlite)
+                let result = sqlx::query_scalar(sqlx::AssertSqlSafe(sqlite.to_owned()))
                     .bind(value)
                     .fetch_optional(&mut connection)
                     .await
@@ -368,7 +374,7 @@ impl TestMetadata {
             }
             Kind::Postgres(database) => {
                 let mut connection = sqlx::PgConnection::connect(&database.url).await.unwrap();
-                let result = sqlx::query_scalar(postgres)
+                let result = sqlx::query_scalar(sqlx::AssertSqlSafe(postgres.to_owned()))
                     .bind(value)
                     .fetch_optional(&mut connection)
                     .await

@@ -28,7 +28,16 @@ fn copy_token(row: &PgRow) -> StoreResult<CopyToken> {
         expires_at_ms: row.try_get("expires_at_ms")?,
     })
 }
-const COPY_SELECT: &str = "SELECT t.*, c.repository_id FROM internal_tokens t JOIN compactions c ON c.tenant_id = t.tenant_id AND c.id = t.compaction_id JOIN repositories r ON r.tenant_id = c.tenant_id AND r.id = c.repository_id WHERE c.completed_at_ms IS NULL AND c.stage != 'aborting' AND r.state = 'ready' AND t.expires_at_ms > $1";
+/// The live copy tokens, narrowed by a literal condition: sqlx accepts only
+/// SQL that is static.
+macro_rules! copy_select {
+    ($condition:literal) => {
+        concat!(
+            "SELECT t.*, c.repository_id FROM internal_tokens t JOIN compactions c ON c.tenant_id = t.tenant_id AND c.id = t.compaction_id JOIN repositories r ON r.tenant_id = c.tenant_id AND r.id = c.repository_id WHERE c.completed_at_ms IS NULL AND c.stage != 'aborting' AND r.state = 'ready' AND t.expires_at_ms > $1",
+            $condition
+        )
+    };
+}
 
 #[async_trait]
 impl CompactionStore for PostgresStore {
@@ -357,7 +366,7 @@ impl CompactionStore for PostgresStore {
         hash: TokenHash,
         now_ms: i64,
     ) -> StoreResult<CopyToken> {
-        let rows = sqlx::query(&format!("{COPY_SELECT} AND t.secret_hash = $2"))
+        let rows = sqlx::query(copy_select!(" AND t.secret_hash = $2"))
             .bind(now_ms)
             .bind(hash.0.as_slice())
             .fetch_all(&self.readers)
@@ -373,7 +382,7 @@ impl CompactionStore for PostgresStore {
         id: &TokenId,
         now_ms: i64,
     ) -> StoreResult<CopyToken> {
-        let row = sqlx::query(&format!("{COPY_SELECT} AND t.tenant_id = $2 AND t.id = $3"))
+        let row = sqlx::query(copy_select!(" AND t.tenant_id = $2 AND t.id = $3"))
             .bind(now_ms)
             .bind(tenant.as_str())
             .bind(id.as_str())

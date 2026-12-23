@@ -355,6 +355,20 @@ fn a_failed_postgres_init_reveals_no_credentials_and_leaves_no_directory() {
     }
 }
 
+#[test]
+fn a_postgres_host_address_from_the_environment_is_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("private");
+    let mut command = command(&path, &["init", "--metadata-store", "postgres"]);
+    command
+        .env("ELLINDEN_POSTGRES_URL", "postgres://ellinden@127.0.0.1:1/x")
+        .env("PGHOSTADDR", "127.0.0.2");
+    let refused = run(command, false);
+    assert_eq!(refused["error"]["details"]["field"], "database_url");
+    assert!(refused.to_string().contains("PGHOSTADDR"), "{refused}");
+    assert!(!path.exists());
+}
+
 #[tokio::test]
 async fn postgres_deployments_keep_the_url_private_and_refuse_shared_metadata() {
     let Some(database) = TestPostgres::from_env().await else {

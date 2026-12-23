@@ -174,6 +174,14 @@ impl PostgresStore {
                 "lifetimes must be positive and delegation depth must be between 1 and 256",
             ));
         }
+        // sqlx connects to PGHOSTADDR even when the URL names another host, and
+        // offers no way to clear it.
+        if std::env::var_os("PGHOSTADDR").is_some() {
+            return Err(invalid(
+                "database_url",
+                "PGHOSTADDR would replace the URL's host; unset it",
+            ));
+        }
         let options: PgConnectOptions = url
             .parse()
             .map_err(|_| invalid("database_url", "Expected a postgres:// URL"))?;
