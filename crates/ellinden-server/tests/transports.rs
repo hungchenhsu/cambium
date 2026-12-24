@@ -321,6 +321,34 @@ async fn http_mcp_and_stock_git_share_live_authorization() {
             "string"
         );
     }
+    // A token is offered only the tools it may call (ADR-0035).
+    let me = &principal.actor.identity_id;
+    let mut offered = Vec::new();
+    for (scope, repositories) in [
+        ("repo:read", None),
+        ("repo:write", None),
+        ("repo:admin", None),
+        ("repo:admin", Some(json!([repo]))),
+    ] {
+        let mut request = json!({"identity_id": me, "scope": scope, "ttl_seconds": 60});
+        if let Some(repositories) = repositories {
+            request["repositories"] = repositories;
+        }
+        let minted = api.success(token, "mint_token", request).await;
+        let limited = minted["token"].as_str().unwrap();
+        let listed = api.rpc(limited, "tools/list", json!({})).await;
+        let names: BTreeSet<_> = listed["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap().to_owned())
+            .collect();
+        offered.push(names);
+    }
+    assert!(offered[0].contains("read_file") && !offered[0].contains("write_changeset"));
+    assert!(offered[1].contains("write_changeset") && !offered[1].contains("delete_repository"));
+    assert!(offered[2].contains("create_repository") && !offered[2].contains("create_identity"));
+    assert!(!offered[3].contains("create_repository") && offered[3].contains("delete_repository"));
     // These read-only replies have no per-request ID in their JSON bodies.
     for (path, body) in [
         ("/v1/operations/list_repositories", json!({})),

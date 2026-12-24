@@ -48,6 +48,29 @@ pub enum Operation {
     DisableIdentity(Identity),
 }
 
+/// The scope an operation needs. A name that is not listed needs the widest
+/// one, so forgetting an operation here refuses it instead of opening it.
+pub fn required_scope(name: &str) -> Scope {
+    match name {
+        "get_repository"
+        | "list_repositories"
+        | "get_reclamation"
+        | "get_branch"
+        | "list_branches"
+        | "read_file"
+        | "get_commit_provenance"
+        | "list_tree"
+        | "diff"
+        // Any token may mint a narrower one for its own identity.
+        | "mint_token" => Scope::RepoRead,
+        "write_changeset" | "create_ephemeral_branch" | "extend_branch" | "promote_branch" => {
+            Scope::RepoWrite
+        }
+        "create_repository" | "delete_repository" | "request_compaction" => Scope::RepoAdmin,
+        _ => Scope::TenantAdmin,
+    }
+}
+
 impl Operation {
     pub fn repository(&self) -> Option<&RepositoryId> {
         match self {
@@ -68,19 +91,31 @@ impl Operation {
         }
     }
     pub fn scope(&self) -> Scope {
+        required_scope(self.name())
+    }
+    fn name(&self) -> &'static str {
         match self {
-            Self::CreateRepository(_) | Self::DeleteRepository(_) | Self::RequestCompaction(_) => {
-                Scope::RepoAdmin
-            }
-            Self::WriteChangeset(_)
-            | Self::CreateEphemeralBranch(_)
-            | Self::ExtendBranch(_)
-            | Self::PromoteBranch(_) => Scope::RepoWrite,
-            Self::CreateIdentity(_)
-            | Self::GetIdentity(_)
-            | Self::RevokeToken(_)
-            | Self::DisableIdentity(_) => Scope::TenantAdmin,
-            _ => Scope::RepoRead,
+            Self::CreateRepository(_) => "create_repository",
+            Self::GetRepository(_) => "get_repository",
+            Self::ListRepositories(_) => "list_repositories",
+            Self::DeleteRepository(_) => "delete_repository",
+            Self::RequestCompaction(_) => "request_compaction",
+            Self::GetReclamation(_) => "get_reclamation",
+            Self::CreateEphemeralBranch(_) => "create_ephemeral_branch",
+            Self::GetBranch(_) => "get_branch",
+            Self::ListBranches(_) => "list_branches",
+            Self::ExtendBranch(_) => "extend_branch",
+            Self::PromoteBranch(_) => "promote_branch",
+            Self::WriteChangeset(_) => "write_changeset",
+            Self::ReadFile(_) => "read_file",
+            Self::GetCommitProvenance(_) => "get_commit_provenance",
+            Self::ListTree(_) => "list_tree",
+            Self::Diff(_) => "diff",
+            Self::CreateIdentity(_) => "create_identity",
+            Self::GetIdentity(_) => "get_identity",
+            Self::MintToken(_) => "mint_token",
+            Self::RevokeToken(_) => "revoke_token",
+            Self::DisableIdentity(_) => "disable_identity",
         }
     }
     pub fn mutating(&self) -> bool {

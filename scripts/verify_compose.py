@@ -114,8 +114,7 @@ def main(args: argparse.Namespace) -> None:
     git_info = result["git_url"] + "/info/refs?service=git-upload-pack"
     assert request(git_info)[0] == 401
     other = json.loads(docker(
-        "compose", "exec", "-T", "ellinden", "ellinden",
-        "--data-dir", "/var/lib/ellinden/state", "--json", "admin", "bootstrap",
+        "compose", "exec", "-T", "ellinden", "ellinden", "--json", "admin", "bootstrap",
         "--tenant-slug", f"isolation-{uuid4().hex[:10]}",
         "--human-name", "Isolation check",
     ))

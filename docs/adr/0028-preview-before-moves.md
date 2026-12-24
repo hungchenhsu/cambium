@@ -1,6 +1,6 @@
 # ADR-0028: Publish a preview before the move procedure
 
-- **Status:** Accepted; amends the order of work in [ADR-0025](0025-order-of-work.md)
+- **Status:** Accepted; amends the order of work in [ADR-0025](0025-order-of-work.md); the work before the preview is extended by [ADR-0035](0035-first-use-before-preview.md)
 - **Date:** 2026-12-20
 
 ## Context

@@ -50,7 +50,7 @@ unicase = "2.10"
 chacha20poly1305 = "0.11"
 axum = "0.8"
 schemars = "1"
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "env"] }
 toml = "0.9"
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
 fluent-bundle = "0.16"

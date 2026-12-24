@@ -40,5 +40,6 @@ When a file moves, links to it in accepted ADRs may be updated so that they reso
 | [0032](0032-image-packages-are-public-from-the-first-push.md) | Image packages are public from the first push | Accepted; amends 0030 and 0031 |
 | [0033](0033-minimal-container-images.md) | Container images without a distribution | Accepted; amends 0030, 0031 and 0032 |
 | [0034](0034-enroute-0-4-2.md) | Move to Enroute 0.4.2 | Accepted; amends 0006, 0007, 0009, 0013, and 0015 |
+| [0035](0035-first-use-before-preview.md) | Make the first use easy before the preview | Accepted; amends 0011 and 0028 |
 
 New ADRs use the next number and the sections Status, Date, Context, Decision, and Consequences.

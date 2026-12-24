@@ -12,6 +12,7 @@ on:
       - examples/ellinden_mcp.py
       - examples/requirements.txt
       - scripts/verify_compose.py
+      - scripts/verify_connect.py
       - scripts/compose_backup.py
       - scripts/prepare_enroute.py
       - scripts/root_certificates.py
@@ -35,6 +36,7 @@ on:
       - examples/ellinden_mcp.py
       - examples/requirements.txt
       - scripts/verify_compose.py
+      - scripts/verify_connect.py
       - scripts/compose_backup.py
       - scripts/prepare_enroute.py
       - scripts/root_certificates.py

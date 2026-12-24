@@ -13,8 +13,8 @@ use sqlx::{
 };
 
 use crate::{
-    Bootstrap, CreateIdentity, IdentityRecord, MintToken, RepositoryRecord, Store, StoreError,
-    StoreResult, TokenHash, TokenSettings,
+    Bootstrap, ConnectAgent, CreateIdentity, IdentityRecord, MintToken, RepositoryRecord, Store,
+    StoreError, StoreResult, TokenHash, TokenSettings,
 };
 
 mod compaction;
@@ -176,7 +176,7 @@ impl SqliteStore {
             if !seen.insert(current.clone()) || seen.len() > self.settings.max_delegation_depth {
                 return Err(request(ErrorCode::Unauthenticated));
             }
-            let row = sqlx::query("SELECT t.*, i.kind AS identity_kind, i.disabled_at_ms FROM tokens t JOIN identities i ON i.tenant_id = t.tenant_id AND i.id = t.identity_id WHERE t.tenant_id = ? AND t.id = ?")
+            let row = sqlx::query("SELECT t.*, i.kind AS identity_kind, i.disabled_at_ms, o.disabled_at_ms AS owner_disabled_at_ms FROM tokens t JOIN identities i ON i.tenant_id = t.tenant_id AND i.id = t.identity_id LEFT JOIN identities o ON o.tenant_id = i.tenant_id AND o.id = i.owner_id WHERE t.tenant_id = ? AND t.id = ?")
                 .bind(tenant.as_str()).bind(current.as_str()).fetch_optional(&mut *connection).await?.ok_or_else(|| request(ErrorCode::Unauthenticated))?;
             let expires_at_ms: i64 = row.try_get("expires_at_ms")?;
             if row.try_get::<Option<i64>, _>("revoked_at_ms")?.is_some()
@@ -203,7 +203,17 @@ impl SqliteStore {
             }
             match row.try_get::<Option<String>, _>("parent_id")? {
                 Some(parent) => current = parse(parent)?,
-                None => return Ok((principal.ok_or(StoreError::Corrupt)?, seen.len())),
+                None => {
+                    // An agent token that the host issued has no parent token of
+                    // its owner's to check instead (ADR-0035).
+                    if row
+                        .try_get::<Option<i64>, _>("owner_disabled_at_ms")?
+                        .is_some()
+                    {
+                        return Err(request(ErrorCode::Unauthenticated));
+                    }
+                    return Ok((principal.ok_or(StoreError::Corrupt)?, seen.len()));
+                }
             }
         }
     }
@@ -351,18 +361,7 @@ impl Store for SqliteStore {
         SqliteStore::close(self).await;
     }
     async fn deployment_bootstrap(&self, input: &Bootstrap, now_ms: i64) -> StoreResult<Principal> {
-        if input.tenant_slug.is_empty()
-            || input.tenant_slug.len() > 100
-            || !input
-                .tenant_slug
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        {
-            return Err(invalid(
-                "tenant_slug",
-                "use 1 to 100 lowercase ASCII letters, digits, or hyphens",
-            ));
-        }
+        validate_slug(&input.tenant_slug)?;
         validate_name(&input.human_name)?;
         self.check_expiry(IdentityKind::Human, input.expires_at_ms, now_ms)?;
         let mut tx = self.writer.begin().await?;
@@ -455,6 +454,130 @@ impl Store for SqliteStore {
             .await?;
         tx.commit().await?;
         Ok(result)
+    }
+
+    async fn deployment_connect_agent(
+        &self,
+        input: &ConnectAgent,
+        now_ms: i64,
+    ) -> StoreResult<Principal> {
+        validate_slug(&input.tenant_slug)?;
+        validate_name(&input.agent_name)?;
+        if let Some(name) = &input.human_name {
+            validate_name(name)?;
+        }
+        if input.scope == Scope::TenantAdmin {
+            return Err(invalid(
+                "scope",
+                "connect issues repository scopes only; mint an administrator token through the API",
+            ));
+        }
+        self.check_expiry(IdentityKind::Agent, input.expires_at_ms, now_ms)?;
+        // The running server writes to the same file. Taking the write lock
+        // before reading keeps its commits from failing this transaction.
+        let mut tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
+        let existing: Option<String> = sqlx::query_scalar("SELECT id FROM tenants WHERE slug = ?")
+            .bind(&input.tenant_slug)
+            .fetch_optional(&mut *tx)
+            .await?;
+        let (tenant, human) = if let Some(tenant) = existing {
+            let tenant: TenantId = parse(tenant)?;
+            let human: Option<String> = sqlx::query_scalar("SELECT id FROM identities WHERE tenant_id = ? AND kind = 'human' AND disabled_at_ms IS NULL AND (CAST(? AS TEXT) IS NULL OR name = ?) ORDER BY created_at_ms, id LIMIT 1")
+                .bind(tenant.as_str())
+                .bind(input.human_name.as_deref())
+                .bind(input.human_name.as_deref())
+                .fetch_optional(&mut *tx)
+                .await?;
+            let human = human.ok_or_else(|| {
+                invalid(
+                    "human_name",
+                    "the tenant has no enabled person, or none with the given name",
+                )
+            })?;
+            (tenant, parse::<IdentityId>(human)?)
+        } else {
+            let (tenant, human) = (TenantId::new(), IdentityId::new());
+            sqlx::query("INSERT INTO tenants (id, slug, created_at_ms) VALUES (?, ?, ?)")
+                .bind(tenant.as_str())
+                .bind(&input.tenant_slug)
+                .bind(now_ms)
+                .execute(&mut *tx)
+                .await
+                .map_err(map_unique)?;
+            Self::insert_identity(
+                &mut tx,
+                &tenant,
+                &human,
+                &CreateIdentity {
+                    kind: IdentityKind::Human,
+                    name: input
+                        .human_name
+                        .clone()
+                        .unwrap_or_else(|| "Operator".into()),
+                    owner_id: None,
+                },
+                &Actor {
+                    identity_id: human.clone(),
+                    kind: IdentityKind::System,
+                },
+                now_ms,
+            )
+            .await?;
+            (tenant, human)
+        };
+        let actor = Actor {
+            identity_id: human.clone(),
+            kind: IdentityKind::System,
+        };
+        let agents: Vec<(String, Option<i64>)> = sqlx::query_as("SELECT id, disabled_at_ms FROM identities WHERE tenant_id = ? AND kind = 'agent' AND owner_id = ? AND name = ? ORDER BY created_at_ms, id")
+            .bind(tenant.as_str())
+            .bind(human.as_str())
+            .bind(&input.agent_name)
+            .fetch_all(&mut *tx)
+            .await?;
+        let agent = if let Some((id, _)) = agents.iter().find(|(_, disabled)| disabled.is_none()) {
+            parse::<IdentityId>(id.clone())?
+        } else if agents.is_empty() {
+            let agent = IdentityId::new();
+            Self::insert_identity(
+                &mut tx,
+                &tenant,
+                &agent,
+                &CreateIdentity {
+                    kind: IdentityKind::Agent,
+                    name: input.agent_name.clone(),
+                    owner_id: Some(human),
+                },
+                &actor,
+                now_ms,
+            )
+            .await?;
+            agent
+        } else {
+            // Someone disabled this agent; a same-named copy would undo that.
+            return Err(invalid(
+                "agent_name",
+                "this agent is disabled; choose another name",
+            ));
+        };
+        let principal = self
+            .insert_token(
+                &mut tx,
+                &tenant,
+                &MintToken {
+                    identity_id: agent,
+                    token_hash: input.token_hash,
+                    scope: input.scope,
+                    repositories: None,
+                    expires_at_ms: input.expires_at_ms,
+                },
+                None,
+                &actor,
+                now_ms,
+            )
+            .await?;
+        tx.commit().await?;
+        Ok(principal)
     }
 
     async fn create_identity(
@@ -697,6 +820,21 @@ impl Store for SqliteStore {
         tx.commit().await?;
         Ok(())
     }
+}
+
+fn validate_slug(value: &str) -> StoreResult<()> {
+    if value.is_empty()
+        || value.len() > 100
+        || !value
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        return Err(invalid(
+            "tenant_slug",
+            "use 1 to 100 lowercase ASCII letters, digits, or hyphens",
+        ));
+    }
+    Ok(())
 }
 
 fn validate_name(value: &str) -> StoreResult<()> {

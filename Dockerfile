@@ -65,5 +65,6 @@ COPY --from=ellinden-build /ellinden-root /
 COPY --from=ellinden-build /notices/ellinden /usr/share/licenses/third-party/
 COPY --from=ellinden-build /ellinden /usr/local/bin/ellinden
 COPY deploy/ellinden.toml /etc/ellinden.toml
-ENTRYPOINT ["ellinden", "--data-dir", "/var/lib/ellinden/state"]
+ENV ELLINDEN_DATA_DIR=/var/lib/ellinden/state
+ENTRYPOINT ["ellinden"]
 CMD ["serve"]
