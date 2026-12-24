@@ -28,7 +28,7 @@ const MCP_VERSION: &str = "2025-11-25";
 /// tools to combine for a task.
 const INSTRUCTIONS: &str = "Ellinden hosts git repositories that you can use without a checkout. \
 Start with list_repositories or create_repository: other tools need the repository_id they return. \
-Read with list_tree, read_file, list_commits and diff. write_changeset commits any number of files at once. \
+Read with list_tree, read_file, list_commits and diff. write_changeset commits any number of files at once; for a small change send edits instead of the whole file. \
 For an experiment, or when other agents work in the same repository, call create_ephemeral_branch and \
 write to that branch; it is deleted when its TTL ends unless you call extend_branch or promote_branch. \
 If a git push rewrote or deleted a branch, list_branches with backup_of finds the old commit and \
@@ -548,7 +548,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool::<requests::WriteChangeset>(
             "write_changeset",
-            "Write file changes as one CAS-protected commit without a checkout.",
+            "Commit file changes without a checkout. Prefer edit for small changes to existing files.",
             false,
             true,
         ),

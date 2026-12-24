@@ -34,6 +34,29 @@ pub fn encode_pair(bytes: &[u8], always_base64: bool) -> (Option<String>, Option
     (None, Some(STANDARD.encode(bytes)))
 }
 
+/// Stores bytes as base64 instead of an array of numbers, and still reads the array.
+pub mod compact {
+    use super::{Engine, STANDARD};
+    use serde::{Deserialize, Deserializer, Serializer, de::Error as _};
+
+    pub fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&STANDARD.encode(bytes))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Stored {
+            Base64(String),
+            Array(Vec<u8>),
+        }
+        match Stored::deserialize(deserializer)? {
+            Stored::Base64(text) => STANDARD.decode(text).map_err(D::Error::custom),
+            Stored::Array(bytes) => Ok(bytes),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PathValue {
@@ -76,5 +99,19 @@ mod tests {
         assert!(decode_pair(None, None, "path").is_err());
         assert!(decode_pair(None, Some("YQ"), "path").is_err());
         assert!(serde_json::from_str::<PathValue>(r#"{"path":"x","typo":1}"#).is_err());
+    }
+
+    #[test]
+    fn stored_bytes_are_base64_and_older_arrays_are_still_read() {
+        #[derive(Serialize, Deserialize)]
+        struct Saved(#[serde(with = "compact")] Vec<u8>);
+        assert_eq!(
+            serde_json::to_string(&Saved(vec![0, 255])).unwrap(),
+            r#""AP8=""#
+        );
+        for stored in [r#""AP8=""#, "[0,255]"] {
+            assert_eq!(serde_json::from_str::<Saved>(stored).unwrap().0, [0, 255]);
+        }
+        assert!(serde_json::from_str::<Saved>(r#""?""#).is_err());
     }
 }

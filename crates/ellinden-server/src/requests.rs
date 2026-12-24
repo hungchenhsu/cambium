@@ -231,6 +231,50 @@ pub enum FileChange {
         path: Option<String>,
         path_b64: Option<String>,
     },
+    #[schemars(transform = edit_path)]
+    Edit {
+        #[schemars(with = "String")]
+        path: Option<String>,
+        #[schemars(with = "String")]
+        path_b64: Option<String>,
+        #[schemars(length(min = 1))]
+        edits: Vec<Edit>,
+    },
+}
+
+fn edit_path(schema: &mut schemars::Schema) {
+    schema.insert("required".into(), serde_json::json!(["action", "edits"]));
+    schema.insert(
+        "oneOf".into(),
+        serde_json::json!([{"required":["path"]},{"required":["path_b64"]}]),
+    );
+}
+
+fn edit_text(schema: &mut schemars::Schema) {
+    schema.remove("required");
+    schema.insert(
+        "allOf".into(),
+        serde_json::json!([
+            {"oneOf":[{"required":["old"]},{"required":["old_b64"]}]},
+            {"oneOf":[{"required":["new"]},{"required":["new_b64"]}]}
+        ]),
+    );
+}
+
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(transform = edit_text)]
+pub struct Edit {
+    #[schemars(with = "String", length(min = 1))]
+    pub old: Option<String>,
+    #[schemars(with = "String", length(min = 1))]
+    pub old_b64: Option<String>,
+    #[schemars(with = "String")]
+    pub new: Option<String>,
+    #[schemars(with = "String")]
+    pub new_b64: Option<String>,
+    #[serde(default)]
+    pub replace_all: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
