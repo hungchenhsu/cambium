@@ -86,3 +86,37 @@ They predate the move to Enroute 0.4.2 and have not been repeated.
 | Ellinden over Enroute | 8.48 | 43.60 | 53.68 |
 | Enroute alone | 39.70 | 41.58 | 54.17 |
 | Stock Git daemon | 46.66 | 56.83 | 52.56 |
+
+## Allocator in the container images
+
+The images' `ellinden` is a static musl program. musl's own allocator takes one
+lock for all threads, so the server uses mimalloc there. The native archives
+link glibc or the platform's C library and keep its allocator. SQLite's C code
+still allocates through musl.
+
+Measured on 2026-12-24 on GitHub's 4-CPU `ubuntu-24.04` (amd64) and
+`ubuntu-24.04-arm` (arm64) runners, with `wrk` on the same machine, images built
+from commit `f2263cd` with and without mimalloc, SQLite, and one repository of 1,001
+files. Each cell is the median requests per second of three 8-second runs, musl's
+allocator first and mimalloc second. The order alternated between rounds. No request failed.
+
+| Operation | Connections | amd64 | arm64 |
+| --- | ---: | ---: | ---: |
+| `get_repository` | 1 | 1017 → 1032 | 768 → 775 |
+| `get_repository` | 64 | 1597 → 2087 | 881 → 966 |
+| `get_repository` | 512 | 1508 → 1976 | 727 → 829 |
+| MCP `tools/list` | 1 | 387 → 882 | 419 → 845 |
+| MCP `tools/list` | 64 | 354 → 2147 | 226 → 1552 |
+| MCP `tools/list` | 512 | 339 → 2176 | 204 → 1496 |
+| `read_file`, 64 KiB | 1 | 328 → 415 | 245 → 280 |
+| `read_file`, 64 KiB | 64 | 695 → 1164 | 535 → 847 |
+| `read_file`, 64 KiB | 512 | 741 → 1085 | 496 → 701 |
+| `list_tree`, 1,000 entries | 1 | 99 → 132 | 74 → 96 |
+| `list_tree`, 1,000 entries | 64 | 149 → 641 | 108 → 692 |
+| `list_tree`, 1,000 entries | 512 | 102 → 607 | 54 → 745 |
+| `list_commits`, 30 commits | 1 | 91 → 108 | 62 → 72 |
+| `list_commits`, 30 commits | 64 | 375 → 481 | 297 → 437 |
+| `list_commits`, 30 commits | 512 | 283 → 426 | 246 → 378 |
+
+The cost is memory: after the load, the server held 72 to 81 MiB instead of 41 to
+53 MiB, and its peak was up to 158 MiB instead of 86 MiB. Writes were not measured.
