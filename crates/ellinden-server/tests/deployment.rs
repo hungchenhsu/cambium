@@ -189,6 +189,41 @@ async fn host_commands_preserve_keys_and_revoke_without_network_credentials() {
 }
 
 #[tokio::test]
+async fn one_command_connects_an_agent_and_renews_it() {
+    let deployment = TestDeployment::new().await;
+    let path = deployment.path.clone();
+    deployment.init(true);
+    let first = cli(&path, &["admin", "connect"], true);
+    assert_eq!(first["kind"], "agent");
+    assert_eq!(first["scope"], "repo:admin");
+    assert_eq!(first["mcp_url"], "http://127.0.0.1:8080/mcp");
+    assert_eq!(first["git_base_url"], "http://127.0.0.1:8083");
+    assert!(first["owner_id"].as_str().unwrap().starts_with("idn_"));
+    // The directory can come from the environment, as in the container image.
+    let output = Command::new(env!("CARGO_BIN_EXE_ellinden"))
+        .env("ELLINDEN_DATA_DIR", &path)
+        .args(["admin", "connect", "--scope", "repo:read"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let guide = String::from_utf8(output.stdout).unwrap();
+    let token = guide
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("export ELLINDEN_TOKEN="))
+        .unwrap();
+    let renewed = deployment
+        .authenticate(token_hash(token).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(renewed.actor.identity_id.as_str(), first["identity_id"]);
+    assert_eq!(renewed.scope, ellinden_protocol::Scope::RepoRead);
+    let refused = command(&path, &["admin", "connect", "--scope", "tenant:admin"])
+        .output()
+        .unwrap();
+    assert_eq!(refused.status.code(), Some(2));
+}
+
+#[tokio::test]
 async fn configurations_without_a_metadata_section_keep_sqlite() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("private");

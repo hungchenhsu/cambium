@@ -1,7 +1,7 @@
 name: ellinden
 services:
   initialize:
-    image: ellinden-local:phase1a
+    image: ellinden-local:dev
     build:
       context: .
       target: ellinden
@@ -43,7 +43,7 @@ services:
       retries: 60
 
   ellinden:
-    image: ellinden-local:phase1a
+    image: ellinden-local:dev
     build:
       context: .
       target: ellinden

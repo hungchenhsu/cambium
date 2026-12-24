@@ -1,6 +1,6 @@
 use ellinden_protocol::{ErrorCode, IdentityKind, Principal, Scope};
 use ellinden_store::{
-    Bootstrap, CreateIdentity, MintToken, Store, StoreError, TokenHash, TokenSettings,
+    Bootstrap, ConnectAgent, CreateIdentity, MintToken, Store, StoreError, TokenHash, TokenSettings,
 };
 use std::sync::Arc;
 
@@ -536,4 +536,181 @@ async fn caller_cannot_forge_identity_kind_scope_or_restrictions_on_a_principal(
         store.mint_token(&forged, &mint(&forged, 3), NOW).await,
         ErrorCode::PermissionDenied,
     );
+}
+
+fn connect(slug: &str, human: Option<&str>, agent: &str, hash: u8) -> ConnectAgent {
+    ConnectAgent {
+        tenant_slug: slug.into(),
+        human_name: human.map(str::to_owned),
+        agent_name: agent.into(),
+        token_hash: TokenHash([hash; 32]),
+        scope: Scope::RepoAdmin,
+        expires_at_ms: NOW + 3_600_000,
+    }
+}
+
+#[tokio::test]
+async fn connecting_an_agent_creates_what_is_missing_and_reuses_the_rest() {
+    let (_directory, store) = database().await;
+    let first = store
+        .deployment_connect_agent(&connect("local", None, "agent", 1), NOW)
+        .await
+        .unwrap();
+    assert_eq!(first.actor.kind, IdentityKind::Agent);
+    assert_eq!(first.scope, Scope::RepoAdmin);
+    let agent = store
+        .get_identity(&first.tenant_id, &first.actor.identity_id)
+        .await
+        .unwrap();
+    let owner = store
+        .get_identity(&first.tenant_id, agent.owner_id.as_ref().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        (owner.kind, owner.name.as_str()),
+        (IdentityKind::Human, "Operator")
+    );
+    let renewed = store
+        .deployment_connect_agent(&connect("local", Some("Operator"), "agent", 2), NOW + 1)
+        .await
+        .unwrap();
+    assert_eq!(renewed.actor, first.actor);
+    // Renewing does not end the earlier token.
+    for hash in [1, 2] {
+        store
+            .deployment_authenticate(TokenHash([hash; 32]), NOW + 2)
+            .await
+            .unwrap();
+    }
+    let second = store
+        .deployment_connect_agent(&connect("local", None, "reviewer", 3), NOW + 1)
+        .await
+        .unwrap();
+    assert_eq!(second.tenant_id, first.tenant_id);
+    assert_ne!(second.actor, first.actor);
+    let elsewhere = store
+        .deployment_connect_agent(&connect("other", None, "agent", 4), NOW + 1)
+        .await
+        .unwrap();
+    assert_ne!(elsewhere.tenant_id, first.tenant_id);
+    assert_ne!(elsewhere.actor, first.actor);
+}
+
+#[tokio::test]
+async fn connecting_an_agent_joins_a_bootstrapped_tenant() {
+    let (_directory, store) = database().await;
+    let root = bootstrap(&*store, "demo", 1).await;
+    let connected = store
+        .deployment_connect_agent(&connect("demo", None, "agent", 2), NOW + 1)
+        .await
+        .unwrap();
+    assert_eq!(connected.tenant_id, root.tenant_id);
+    let agent = store
+        .get_identity(&root.tenant_id, &connected.actor.identity_id)
+        .await
+        .unwrap();
+    assert_eq!(agent.owner_id.as_ref(), Some(&root.actor.identity_id));
+}
+
+#[tokio::test]
+async fn connecting_an_agent_cannot_widen_revive_or_half_create() {
+    let (_directory, store) = database().await;
+    let root = bootstrap(&*store, "demo", 1).await;
+    let mut administrator = connect("demo", None, "agent", 2);
+    administrator.scope = Scope::TenantAdmin;
+    let mut lasting = connect("fresh", None, "agent", 2);
+    lasting.expires_at_ms = NOW + 24 * 3_600_000 + 1;
+    for refused in [
+        administrator,
+        lasting.clone(),
+        connect("Not a slug", None, "agent", 2),
+        connect("demo", None, " ", 2),
+        connect("demo", Some("Nobody"), "agent", 2),
+    ] {
+        assert_code(
+            store.deployment_connect_agent(&refused, NOW).await,
+            ErrorCode::InvalidRequest,
+        );
+    }
+    // A token hash that is already in use fails after the inserts, which must
+    // not leave a tenant behind: the slug is still free.
+    assert_code(
+        store
+            .deployment_connect_agent(&connect("fresh", None, "agent", 1), NOW)
+            .await,
+        ErrorCode::Internal,
+    );
+    bootstrap(&*store, "fresh", 3).await;
+
+    let agent = store
+        .deployment_connect_agent(&connect("demo", None, "agent", 4), NOW)
+        .await
+        .unwrap();
+    store
+        .disable_identity(&root, &agent.actor.identity_id, NOW + 1)
+        .await
+        .unwrap();
+    assert_code(
+        store
+            .deployment_connect_agent(&connect("demo", None, "agent", 5), NOW + 2)
+            .await,
+        ErrorCode::InvalidRequest,
+    );
+    // The connected agent has no parent token, but its own tokens do.
+    let other = store
+        .deployment_connect_agent(&connect("demo", None, "other", 6), NOW + 2)
+        .await
+        .unwrap();
+    store
+        .mint_token(&other, &mint(&other, 7), NOW + 3)
+        .await
+        .unwrap();
+    store
+        .revoke_token(&root, &other.token_id, NOW + 4)
+        .await
+        .unwrap();
+    assert_code(
+        store
+            .deployment_authenticate(TokenHash([7; 32]), NOW + 5)
+            .await,
+        ErrorCode::Unauthenticated,
+    );
+}
+
+#[tokio::test]
+async fn disabling_the_owner_ends_a_connected_agent_and_its_tokens() {
+    let (_directory, store) = database().await;
+    let root = bootstrap(&*store, "demo", 1).await;
+    let owner = store
+        .create_identity(
+            &root,
+            &CreateIdentity {
+                kind: IdentityKind::Human,
+                name: "Second".into(),
+                owner_id: None,
+            },
+            NOW,
+        )
+        .await
+        .unwrap();
+    let agent = store
+        .deployment_connect_agent(&connect("demo", Some("Second"), "agent", 3), NOW)
+        .await
+        .unwrap();
+    store
+        .mint_token(&agent, &mint(&agent, 4), NOW)
+        .await
+        .unwrap();
+    store
+        .disable_identity(&root, &owner.id, NOW + 1)
+        .await
+        .unwrap();
+    for hash in [3, 4] {
+        assert_code(
+            store
+                .deployment_authenticate(TokenHash([hash; 32]), NOW + 2)
+                .await,
+            ErrorCode::Unauthenticated,
+        );
+    }
 }

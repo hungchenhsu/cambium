@@ -2,7 +2,7 @@
 
 Ellinden is built in phases ([ADR-0001](docs/adr/0001-scope-and-phases.md)). Each phase ships something usable on its own and has exit criteria. Items are checked off in the pull request that completes them.
 
-The phases are listed in the order of work set by [ADR-0025](docs/adr/0025-order-of-work.md): Phase 1b, then Phase 3, then Phase 2. Phase numbers are kept because the ADRs refer to them. After the product rename ([ADR-0027](docs/adr/0027-product-name.md)), a pre-alpha preview is published before the move procedure is built, and a later ADR may reorder the remaining work after early feedback ([ADR-0028](docs/adr/0028-preview-before-moves.md)).
+The phases are listed in the order of work set by [ADR-0025](docs/adr/0025-order-of-work.md): Phase 1b, then Phase 3, then Phase 2. Phase numbers are kept because the ADRs refer to them. After the product rename ([ADR-0027](docs/adr/0027-product-name.md)), a pre-alpha preview is published before the move procedure is built, and a later ADR may reorder the remaining work after early feedback ([ADR-0028](docs/adr/0028-preview-before-moves.md)). Before that preview, the first use is made easier ([ADR-0035](docs/adr/0035-first-use-before-preview.md)).
 
 ## Phase 0: Foundations
 
@@ -97,6 +97,17 @@ Optional, not part of the exit criteria:
 - [ ] Published benchmarks against Enroute alone, walgit, and a stock git server (ephemeral branch creation, write latency, clone time)
 
 **Exit criteria:** a single-tenant deployment can be installed from published release binaries or container images, operated and backed up by following the docs alone, and moved to another backend instance by the tested procedure, and tenant isolation and conformance tests pass in CI.
+
+## Before the preview: first use
+
+What people report about agents and git, answered before the preview ([ADR-0035](docs/adr/0035-first-use-before-preview.md)).
+
+- [x] Connect an agent with one command, and list only the tools its token may call ([quickstart](docs/quickstart.md#connect-your-agent), [check](scripts/verify_connect.py))
+- [x] Import an existing repository with documented steps, checked in CI ([steps](docs/quickstart.md#bring-an-existing-repository))
+- [ ] Edit part of a file without resending it
+- [ ] Merge a branch without a checkout, with conflicts reported as data
+- [ ] Keep agents from rewriting or deleting the default branch by accident, and make a moved branch recoverable
+- [ ] Read the commit log without a clone
 
 ## Phase 3: Review and merge policy
 

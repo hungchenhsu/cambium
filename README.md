@@ -8,15 +8,19 @@ Ellinden is an open-source, agent-first layer for git repositories. Agents get a
 
 ## Try it locally
 
-With Docker Engine 28+, Compose v2, Python 3.11+, and Git 2.50+:
+With Docker Engine 28+ and Compose v2, from a clone of this repository:
 
 ```sh
 docker compose up --build -d --wait
+docker compose exec ellinden ellinden admin connect
 ```
 
-The [quickstart](docs/quickstart.md) creates a tenant and runs an MCP agent that
-writes without a checkout, expires a scratch branch, verifies reclamation, and
-clones the surviving commit. Only API and Git ports are published, on loopback.
+The second command prints a token and the line that adds Ellinden to Claude Code or
+Codex. Then ask your agent to create a repository and commit to it. No account and
+no checkout are needed, and stock git can clone the result. The
+[quickstart](docs/quickstart.md) covers other clients, existing repositories, and
+branches that clean up after themselves. Only API and Git ports are published, on
+loopback.
 The command builds pinned sources. Once a preview is on the
 [releases page](https://github.com/hungchenhsu/ellinden/releases), its Compose file
 runs the published images by digest instead.

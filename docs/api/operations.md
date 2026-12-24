@@ -15,6 +15,8 @@ MCP. Authentication and current authorization precede every replay.
 
 ## Request fields
 
+MCP `tools/list` returns only the operations that the token's scope allows
+([ADR-0035](../adr/0035-first-use-before-preview.md)).
 Fields shown with `?` are optional. Types and defaults are also published in the
 MCP `tools/list` input schemas. IDs are strings; repository IDs have the `rep_`
 prefix. List limits default to 100 and cannot exceed 1000.

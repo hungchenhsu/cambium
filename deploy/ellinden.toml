@@ -4,6 +4,8 @@ hook_endpoint = "http://ellinden:8081/api/enroute/hooks"
 backend_endpoint = "http://enroute:8082"
 backend_git_url = "http://enroute:8083/"
 public_git_url = "http://127.0.0.1:8083/"
+# A trial on one trusted machine; the product default is one day (ADR-0035).
+agent_max_lifetime_seconds = 604800
 
 # Accelerated lifecycle for this disposable local demo.
 [compaction]

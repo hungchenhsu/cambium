@@ -152,7 +152,10 @@ instance holds the repositories created on it.
 
 ## Create a tenant and call the API
 
-The host-only admin command creates the tenant, its first human identity, and
+To connect an agent, `target/debug/ellinden admin connect` is enough: it creates what
+is missing and prints the client commands, as in the
+[quickstart](quickstart.md#connect-your-agent). To administer a tenant through the
+API, bootstrap it instead. The host-only admin command creates the tenant, its first human identity, and
 an expiring `tenant:admin` token. Save its single output privately:
 
 ```sh
@@ -172,8 +175,9 @@ the HTTP Basic password (any username), or in an `Authorization: Bearer` header.
 Do not embed credentials in the clone URL. See [operations](api/operations.md)
 for request shapes and MCP configuration.
 
-Bootstrap and host-issued tokens default to one hour. `--ttl-seconds` can request
-a lifetime within the configured human limit. An existing human can obtain a
+The tokens of `admin bootstrap` and `admin issue-human-token` default to one hour,
+and `--ttl-seconds` can request a lifetime within the configured human limit. The
+token of `admin connect` defaults to the agent limit. An existing human can obtain a
 replacement through `admin issue-human-token --tenant-id ... --identity-id ...`.
 `admin revoke-token --tenant-id ... --token-id ...` revokes a token and its
 descendants. `admin disable-identity --tenant-id ... --identity-id ...` disables

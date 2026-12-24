@@ -9,13 +9,14 @@ use ellinden_backend_enroute::{
 use ellinden_protocol::{ApiError, ErrorCode, IdentityId, RequestId, Scope, TenantId, TokenId};
 use ellinden_server::{
     backends::{Backends, Connector, Startup},
+    connect,
     deployment::{self, Config, MetadataStore},
     git_policy::Policy,
     secrets::{new_token, token_hash},
     service::{App, Clock, SystemClock},
     transport::{PublicState, hook_router, public_router},
 };
-use ellinden_store::{Bootstrap, MintToken, StoreError, compaction::CompactionStore};
+use ellinden_store::{Bootstrap, ConnectAgent, MintToken, StoreError, compaction::CompactionStore};
 use serde_json::{Value, json};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -31,7 +32,12 @@ const REMIND_UNAVAILABLE: std::time::Duration = std::time::Duration::from_secs(3
     about = "Agent-first repository operations over private git storage"
 )]
 struct Cli {
-    #[arg(long, global = true, default_value = ".ellinden")]
+    #[arg(
+        long,
+        global = true,
+        env = "ELLINDEN_DATA_DIR",
+        default_value = ".ellinden"
+    )]
     data_dir: PathBuf,
     #[arg(long, global = true)]
     json: bool,
@@ -67,6 +73,30 @@ enum Admin {
         human_name: String,
         #[arg(long, default_value_t = 3600)]
         ttl_seconds: u64,
+    },
+    /// Issue an agent token and print how to connect a client with it.
+    ///
+    /// Creates the tenant, its first person and the agent if they are missing,
+    /// so it is the only command a new deployment needs. Run it again for a new
+    /// token; the earlier ones stay valid until they expire or are revoked.
+    Connect {
+        #[arg(long, default_value = "local")]
+        tenant_slug: String,
+        /// The person responsible for the agent. Defaults to the tenant's first person.
+        #[arg(long)]
+        human_name: Option<String>,
+        /// Give each agent its own name, so that its commits can be told apart.
+        #[arg(long, default_value = "agent")]
+        agent_name: String,
+        /// repo:read, repo:write, or repo:admin, which can also create and delete repositories.
+        #[arg(long, default_value = "repo:admin", value_parser = connect::parse_scope)]
+        scope: Scope,
+        /// Defaults to the deployment's longest agent lifetime.
+        #[arg(long)]
+        ttl_seconds: Option<u64>,
+        /// The API address that clients use. Defaults to the API port on 127.0.0.1.
+        #[arg(long)]
+        api_url: Option<String>,
     },
     IssueHumanToken {
         #[arg(long)]
@@ -194,6 +224,47 @@ async fn run_command(
                         )
                         .await?;
                     credential(&principal, token)?
+                }
+                Admin::Connect {
+                    tenant_slug,
+                    human_name,
+                    agent_name,
+                    scope,
+                    ttl_seconds,
+                    api_url,
+                } => {
+                    let clients = connect::Clients::new(config, api_url.as_deref())?;
+                    let token = new_token()?;
+                    let lifetime = ttl_seconds.unwrap_or(config.agent_max_lifetime_seconds);
+                    let principal = store
+                        .deployment_connect_agent(
+                            &ConnectAgent {
+                                tenant_slug: tenant_slug.clone(),
+                                human_name: human_name.clone(),
+                                agent_name: agent_name.clone(),
+                                token_hash: token_hash(&token)?,
+                                scope: *scope,
+                                expires_at_ms: expiry(now, lifetime)?,
+                            },
+                            now,
+                        )
+                        .await?;
+                    let mut value = credential(&principal, token.clone())?;
+                    if !cli.json {
+                        let guide = clients.guide(tenant_slug, agent_name, &principal, &token)?;
+                        print!("{guide}");
+                        return Ok(());
+                    }
+                    // The token exists by now, so a failed lookup must not hide it.
+                    if let Ok(agent) = store
+                        .get_identity(&principal.tenant_id, &principal.actor.identity_id)
+                        .await
+                    {
+                        value["owner_id"] = json!(agent.owner_id);
+                    }
+                    value["mcp_url"] = json!(clients.mcp_url);
+                    value["git_base_url"] = json!(clients.git_url);
+                    value
                 }
                 Admin::IssueHumanToken {
                     tenant_id,

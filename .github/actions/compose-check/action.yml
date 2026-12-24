@@ -29,11 +29,14 @@ runs:
       env:
         START: ${{ inputs.start }}
       run: $START
+    - name: Connect an agent as documented
+      shell: bash
+      run: python3 scripts/verify_connect.py
     - name: Run the documented agent loop and isolation checks
       shell: bash
       run: |
         umask 077
-        docker compose exec -T ellinden ellinden --data-dir /var/lib/ellinden/state --json admin bootstrap --tenant-slug demo --human-name Operator > .ellinden-bootstrap.json
+        docker compose exec -T ellinden ellinden --json admin bootstrap --tenant-slug demo --human-name Operator > .ellinden-bootstrap.json
         .venv-demo/bin/python examples/agent-loop.py --credential-file .ellinden-bootstrap.json > "$RUNNER_TEMP/ellinden-demo-result.json"
         python3 scripts/verify_compose.py --credential-file .ellinden-bootstrap.json --result-file "$RUNNER_TEMP/ellinden-demo-result.json"
     - name: Restart with retained volumes and repeat the checks

@@ -106,6 +106,21 @@ pub struct Bootstrap {
     pub expires_at_ms: i64,
 }
 
+/// Host-only issue of an agent token, creating what it needs (ADR-0035).
+#[derive(Clone, Debug)]
+pub struct ConnectAgent {
+    /// Created when no tenant has this slug.
+    pub tenant_slug: String,
+    /// The person responsible for the agent. `None` means the tenant's first
+    /// enabled human, or `Operator` in a new tenant.
+    pub human_name: Option<String>,
+    /// Reused when this person already has an agent with this name.
+    pub agent_name: String,
+    pub token_hash: TokenHash,
+    pub scope: Scope,
+    pub expires_at_ms: i64,
+}
+
 #[derive(Clone, Debug)]
 pub struct CreateIdentity {
     pub kind: IdentityKind,
@@ -161,6 +176,13 @@ pub trait Store: Send + Sync {
         &self,
         tenant: &TenantId,
         request: &MintToken,
+        now_ms: i64,
+    ) -> StoreResult<Principal>;
+    /// Creates whatever is missing of the tenant, the person and the agent, and
+    /// issues the agent's token, in one transaction. Host-only.
+    async fn deployment_connect_agent(
+        &self,
+        request: &ConnectAgent,
         now_ms: i64,
     ) -> StoreResult<Principal>;
     async fn create_identity(
