@@ -45,11 +45,11 @@ def rpc(token: str, method: str, params: dict[str, Any]) -> dict[str, Any]:
         return json.loads(response.read())["result"]
 
 
-def call(token: str, name: str, **arguments: Any) -> dict[str, Any]:
+def call(token: str, tool: str, /, **arguments: Any) -> dict[str, Any]:
     """Call one tool and fail on a structured error."""
-    result = rpc(token, "tools/call", {"name": name, "arguments": arguments})
+    result = rpc(token, "tools/call", {"name": tool, "arguments": arguments})
     if result["isError"]:
-        raise RuntimeError(f"{name}: {result['structuredContent']}")
+        raise RuntimeError(f"{tool}: {result['structuredContent']}")
     return result["structuredContent"]
 
 
