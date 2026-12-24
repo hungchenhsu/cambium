@@ -1,4 +1,7 @@
 //! Successful operation bodies shared by the service and the OpenAPI generator.
+mod merge;
+pub(crate) use merge::*;
+
 use ellinden_protocol::{
     Actor, BranchId, CompactionId, IdentityId, IdentityKind, ObjectId, RepositoryId, Scope,
     TokenId, Warning,
@@ -341,6 +344,7 @@ pub(crate) fn schema_for_operation(name: &str) -> Value {
             schema::<BranchBody>()
         }
         "list_branches" => schema::<BranchList>(),
+        "merge_branch" => schema::<MergeBody>(),
         "write_changeset" => schema::<ChangesetBody>(),
         "get_commit_provenance" => schema::<ProvenanceBody>(),
         "read_file" => schema::<FileBody>(),

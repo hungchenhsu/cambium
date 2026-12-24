@@ -339,6 +339,15 @@ pub async fn refs(backend: &dyn Backend, ids: &Namespace) {
             .expect("an unknown commit is not an error"),
         "an unknown commit is never an ancestor"
     );
+    for (a, b) in [
+        (&first.commit_id, &second.commit_id),
+        (&second.commit_id, &first.commit_id),
+        (&first.commit_id, &first.commit_id),
+    ] {
+        let bases = backend.merge_bases(&id, a, b).await.expect("merge bases");
+        assert!(!bases.incomplete);
+        assert_eq!(bases.bases, std::slice::from_ref(&first.commit_id));
+    }
     let snapshot = backend
         .list_refs(&id, &["refs/heads/".to_owned()])
         .await
@@ -559,6 +568,11 @@ pub async fn commits(backend: &dyn Backend, ids: &Namespace) {
         .await
         .expect("a root commit on another new branch succeeds");
     assert_eq!(other.parent_commit_id, None);
+    let bases = backend
+        .merge_bases(&id, &child.commit_id, &other.commit_id)
+        .await
+        .expect("unrelated histories");
+    assert!(!bases.incomplete && bases.bases.is_empty());
     assert_eq!(tip(backend, &id, MAIN).await, Some(child.commit_id.clone()));
     backend.delete_repository(&id).await.expect("cleanup");
 }

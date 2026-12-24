@@ -323,6 +323,17 @@
       ]
     }
   ],
+  "merge_branch": [
+    {
+      "conflict_count": 0,
+      "conflicts": [],
+      "line_merged": [],
+      "merge_base_id": "8249d963f83efd324b5c83af860464bb99cd7224",
+      "source_commit_id": "8249d963f83efd324b5c83af860464bb99cd7224",
+      "status": "up_to_date",
+      "target_commit_id": "8249d963f83efd324b5c83af860464bb99cd7224"
+    }
+  ],
   "mint_token": [
     {
       "expires_at": "2027-01-15T08:01:00Z",

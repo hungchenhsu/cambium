@@ -28,6 +28,7 @@ prefix. Except for `list_commits`, list limits default to 100 and cannot exceed 
 | `list_repositories` | `limit?`, `page_token?` | repo:read |
 | `delete_repository` | `repository_id` | repo:admin |
 | `write_changeset` | `repository_id`, `message`, `changes`, `branch?` (main), `expected?`, `author?`, `committer?`, `provenance?` | repo:write |
+| `merge_branch` | `repository_id`, `source`, `target?` (default branch), `expected_source?`, `expected_target?`, `message?`, `provenance?`, `resolutions?`, `dry_run?` (false) | repo:write |
 | `read_file` | `repository_id`, `path` or `path_b64`, `revision?` (HEAD), `always_base64?` (false) | repo:read |
 | `get_commit_provenance` | `repository_id`, `commit_id` | repo:read |
 | `list_commits` | `repository_id`, `revision?` (HEAD), `path?` or `path_b64?`, `limit?` (30, range 1–100), `page_token?` | repo:read |
@@ -105,6 +106,133 @@ Each entry has `path` or `path_b64`, and except for deletes the new byte count
 that was cut short. More changes set `files_truncated: true`. If the sizes cannot
 be read within two seconds after the commit lands, the write still succeeds
 without `files`. Older cached responses may also omit it.
+
+## Merge a branch
+
+`merge_branch` takes two different branch names, short or under `refs/heads/`.
+Omit `target` to use the repository's default branch. The source keeps its
+tip and expiry. To pin either tip, send its full commit ID as `expected_source`
+or `expected_target`. A mismatch returns `ref_conflict` with the ref name.
+Missing and expired branches return `not_found` and `branch_expired`.
+
+The response names both input tips, their merge base and the resulting
+target `commit_id`. Set `dry_run` to preview the result without writing,
+recording activity or caching a response. A dry run ignores the optional
+idempotency key and omits `commit_id`.
+
+| Status | Effect |
+| --- | --- |
+| `up_to_date` | The source is already included, or a squash would change no files. |
+| `fast_forward` | Move the target to the source commit. |
+| `squashed` | Create one commit on the target, authored by the caller. The default message names both branches and the source commit. |
+| `conflicts` | Leave the target unchanged and return the unresolved paths. |
+
+Both writes check the old target and report path collision warnings as for
+`write_changeset`. Only a squash records provenance. Retry a lost response
+with the same key. A fast-forward already at the source succeeds. A landed
+squash can give `ref_conflict` on retry. Check the current tip before trying
+again. A squash has only the target parent. Start further work from that tip:
+merging the old source again can bring back changes that the target has reverted.
+
+The merge takes one-sided and identical changes and combines mode and content
+changes. For regular text files it merges separate line changes. Touching
+changes conflict unless identical, and so do changes in one run of repeated
+lines. A NUL in the first 8000 bytes marks a binary file. A file over 1 MiB or
+20,000 lines that both sides changed is not merged by lines. Review `line_merged`, up to 100 path objects merged by lines.
+Renames and `.gitattributes` are ignored. Use Git for incomplete, missing or
+multiple merge bases, or a squash of more than 1000 paths (`invalid_request`).
+File/directory conversions and paths the backend cannot write give
+`unsupported_path`. Oversized commits give `payload_too_large`.
+See [ADR-0036](../adr/0036-merge-without-a-checkout.md).
+
+### Resolve conflicts
+
+For example, both branches changed the greeting in `hello.txt`. Send this
+request to `POST /v1/operations/merge_branch` or the MCP tool of the same name.
+
+```json
+{"repository_id":"rep_00000000000000000000000001","source":"greeting","target":"main","idempotency_key":"merge-1"}
+```
+
+A conflict is a successful response. `conflict_count` counts all unresolved
+paths. `conflicts` lists up to 100 with their path, kind and available blob
+IDs. Kinds are `content`, `binary`, `too_large`, `added_by_both`,
+`modified_and_deleted`, `type`, `directory_and_file` and `submodule`. Content hunks show the target
+first and up to three lines of context on each side. Whole hunks fit within
+16 KiB per file and 64 KiB total before JSON or base64 encoding.
+`hunks_truncated` means some were omitted.
+
+```json
+{
+  "status": "conflicts",
+  "source_commit_id": "1111111111111111111111111111111111111111",
+  "target_commit_id": "2222222222222222222222222222222222222222",
+  "merge_base_id": "3333333333333333333333333333333333333333",
+  "commit_id": "2222222222222222222222222222222222222222",
+  "conflict_count": 1,
+  "conflicts": [{
+    "path": "hello.txt",
+    "kind": "content",
+    "base_blob_id": "4444444444444444444444444444444444444444",
+    "target_blob_id": "5555555555555555555555555555555555555555",
+    "source_blob_id": "6666666666666666666666666666666666666666",
+    "hunks": [{"contents": "<<<<<<< target\nHello\n=======\nHi\n>>>>>>> source\n"}],
+    "hunks_truncated": false
+  }],
+  "line_merged": []
+}
+```
+
+Repeat with both expected IDs and a new key. Include all resolutions so far,
+one per conflicting path. A partial set returns the remaining conflicts.
+Paths and hunk contents use the same byte pairs as `read_file`.
+
+- `take` selects the whole file of `side` `source` or `target`, with its mode, or
+  its deletion. Everything the other side changed in that file is dropped, also
+  outside the conflicts. To keep both, use `edit`.
+- `put` and `delete` work as in `write_changeset`, but `put` without a `mode`
+  keeps the merged one. At a directory/file
+  conflict the path names the whole entry. Deleting a directory removes
+  its contents. A choice that converts a file to a directory or the reverse
+  is refused.
+- `edit` applies exact replacements to the entire marked file for a
+  `content` conflict. Markers occupy separate lines even at an unterminated
+  last line. Every generated marker's text must be removed. The server
+  tracks those bytes across edits, so a pre-existing separator may stay.
+  A new exact marker line is also refused. Use `put` for literal new markers.
+
+```json
+{
+  "repository_id": "rep_00000000000000000000000001",
+  "source": "greeting",
+  "target": "main",
+  "expected_source": "1111111111111111111111111111111111111111",
+  "expected_target": "2222222222222222222222222222222222222222",
+  "idempotency_key": "merge-2",
+  "resolutions": [{
+    "action": "edit",
+    "path": "hello.txt",
+    "edits": [{"old": "<<<<<<< target\nHello\n=======\nHi\n>>>>>>> source\n", "new": "Welcome\n"}]
+  }]
+}
+```
+
+The target now contains `Welcome` followed by a newline.
+
+```json
+{
+  "status": "squashed",
+  "source_commit_id": "1111111111111111111111111111111111111111",
+  "target_commit_id": "2222222222222222222222222222222222222222",
+  "merge_base_id": "3333333333333333333333333333333333333333",
+  "commit_id": "7777777777777777777777777777777777777777",
+  "conflict_count": 0,
+  "conflicts": [],
+  "line_merged": [],
+  "provenance_recorded": true,
+  "path_collision_check_complete": true
+}
+```
 
 ## Provenance
 

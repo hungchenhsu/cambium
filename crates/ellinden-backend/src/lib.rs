@@ -238,6 +238,13 @@ impl BackendError {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MergeBases {
+    pub bases: Vec<ObjectId>,
+    /// If true, even a single returned base is not a reliable answer.
+    pub incomplete: bool,
+}
+
 /// Adapters implement storage only; authorization belongs to the operation layer.
 #[async_trait]
 pub trait Backend: Send + Sync {
@@ -290,6 +297,12 @@ pub trait Backend: Send + Sync {
         ancestor: &ObjectId,
         descendant: &ObjectId,
     ) -> Result<bool, BackendError>;
+    async fn merge_bases(
+        &self,
+        id: &BackendRepositoryId,
+        a: &ObjectId,
+        b: &ObjectId,
+    ) -> Result<MergeBases, BackendError>;
     async fn create_commit(
         &self,
         id: &BackendRepositoryId,

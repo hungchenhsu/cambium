@@ -426,6 +426,10 @@ async fn http_mcp_and_stock_git_share_live_authorization() {
         ("get_repository", json!({"repository_id": repo})),
         ("delete_repository", json!({"repository_id": repo})),
         (
+            "merge_branch",
+            json!({"repository_id":repo,"source":"topic"}),
+        ),
+        (
             "write_changeset",
             json!({"repository_id": repo, "message": "denied", "changes": []}),
         ),

@@ -2,6 +2,7 @@
 
 mod changeset;
 mod history;
+mod merge;
 
 use crate::responses as body;
 use std::{
@@ -281,7 +282,8 @@ impl App {
                 serde_json::from_value(json!({"operation": name, "input": input}))
                     .map_err(|e| ApiError::invalid("body", &e.to_string()))?;
             self.authorize(&principal, &operation).await?;
-            if !operation.mutating() {
+            if !operation.mutating() || matches!(&operation, Operation::MergeBranch(m) if m.dry_run)
+            {
                 let body = self.execute(&principal, &operation, None).await?;
                 return Ok(Reply {
                     status: 200,
@@ -685,6 +687,10 @@ impl App {
                 self.execute_branch(&principal, operation, reservation.as_ref())
                     .await
             }
+            Operation::MergeBranch(input) => {
+                self.merge_branch(&principal, input, reservation.as_ref())
+                    .await
+            }
             Operation::WriteChangeset(input) => {
                 self.write_changeset(
                     &principal,
@@ -912,6 +918,40 @@ impl App {
         }))
     }
 
+    async fn writer(&self, principal: &Principal) -> Result<GitIdentity, ApiError> {
+        let identity = self
+            .store
+            .get_identity(&principal.tenant_id, &principal.actor.identity_id)
+            .await
+            .map_err(store_error)?;
+        Ok(GitIdentity {
+            name: identity.name,
+            email: format!("{}@ellinden.invalid", principal.actor.identity_id),
+            timestamp_seconds: self.clock.now_ms().div_euclid(1000),
+            utc_offset_seconds: 0,
+        })
+    }
+
+    async fn record_provenance(
+        &self,
+        principal: &Principal,
+        repository: &RepositoryId,
+        commit: &ObjectId,
+        claims: &ProvenanceClaims,
+        request_id: &RequestId,
+    ) -> bool {
+        // Provenance is recorded after the commit lands and cannot undo it (ADR-0018).
+        self.store
+            .record_commit_provenance(principal, repository, commit, claims, self.clock.now_ms())
+            .await
+            .unwrap_or_else(|error| {
+                if let Some(sender) = PROVENANCE_LOG.as_ref() {
+                    log_provenance_error(sender, request_id, error);
+                }
+                false
+            })
+    }
+
     async fn write_changeset(
         &self,
         principal: &Principal,
@@ -937,17 +977,7 @@ impl App {
             serde_json::from_value(saved["commit"].clone()).map_err(|_| internal())?
         } else {
             let expected_parent = changeset::parent(&objects, &branch, input).await?;
-            let identity = self
-                .store
-                .get_identity(&principal.tenant_id, &principal.actor.identity_id)
-                .await
-                .map_err(store_error)?;
-            let fallback = GitIdentity {
-                name: identity.name,
-                email: format!("{}@ellinden.invalid", principal.actor.identity_id),
-                timestamp_seconds: self.clock.now_ms().div_euclid(1000),
-                utc_offset_seconds: 0,
-            };
+            let fallback = self.writer(principal).await?;
             let author = input
                 .author
                 .as_ref()
@@ -1002,23 +1032,15 @@ impl App {
                 self.clock.now_ms(),
             )
             .await;
-        // Provenance is recorded after the commit lands and cannot undo it (ADR-0018).
         let recorded = self
-            .store
-            .record_commit_provenance(
+            .record_provenance(
                 principal,
                 &repository.id,
                 &result.commit_id,
                 &claims,
-                self.clock.now_ms(),
+                reservation.request_id,
             )
-            .await
-            .unwrap_or_else(|error| {
-                if let Some(sender) = PROVENANCE_LOG.as_ref() {
-                    log_provenance_error(sender, reservation.request_id, error);
-                }
-                false
-            });
+            .await;
         // Warning derivation must not turn an applied commit into a cached failure.
         let (path_collision_check_complete, warnings) =
             match objects.tree(&result.commit_id, true).await {

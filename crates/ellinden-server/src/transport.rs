@@ -31,7 +31,7 @@ Start with list_repositories or create_repository: other tools need the reposito
 Read with list_tree, read_file, list_commits and diff. write_changeset commits any number of files at once; for a small change send edits instead of the whole file. \
 For an experiment, or when other agents work in the same repository, call create_ephemeral_branch and \
 write to that branch; it is deleted when its TTL ends unless you call extend_branch or promote_branch. \
-On ref_conflict someone else moved the branch: read it again before writing. \
+merge_branch brings a branch back, and returns conflicts as data that you can resolve in the next call. On ref_conflict someone else moved the branch: read it again before writing. \
 Reuse the same idempotency_key when you retry a write. \
 To build or test, clone git_url with git, using your Ellinden token as the password. To import an existing \
 checkout, create a repository with the same default_branch and git push to its git_url.";
@@ -542,6 +542,12 @@ pub fn tools() -> Vec<Value> {
         tool::<requests::WriteChangeset>(
             "write_changeset",
             "Commit file changes without a checkout. Prefer edit for small changes to existing files.",
+            false,
+            true,
+        ),
+        tool::<requests::MergeBranch>(
+            "merge_branch",
+            "Merge the source branch into the target without a checkout: it fast-forwards, or adds one squashed commit. When status is conflicts, nothing was written; repeat the call with both expected commit IDs, a resolution for every conflict so far, and a new idempotency key.",
             false,
             true,
         ),

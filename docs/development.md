@@ -123,7 +123,7 @@ that allocates fresh repository IDs under a prefix no one else uses:
 
 1. lifecycle, including prefix listing and recreating a deleted ID empty;
 2. refs: each expectation and rejection reason, in request order;
-3. commits: modes, nested directories, deletes that empty a directory, CAS, and
+3. commits: `merge_bases` for related and unrelated histories ([ADR-0036](adr/0036-merge-without-a-checkout.md)), modes, nested directories, deletes that empty a directory, CAS, and
    root commits;
 4. raw reads, where every object hashes to its ID;
 5. the path corpus written with `create_commit`, or `unsupported_path` for

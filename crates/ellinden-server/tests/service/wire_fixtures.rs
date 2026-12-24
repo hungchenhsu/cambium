@@ -101,6 +101,12 @@ async fn success_bodies_match_the_pre_schema_wire_fixtures() {
         )
         .await["branch_id"]
         .clone();
+    capture
+        .record(
+            "merge_branch",
+            json!({"repository_id":repo,"source":"temporary","dry_run":true}),
+        )
+        .await;
     let b = json!({"repository_id":repo,"branch_id":branch});
     capture.record("get_branch", b.clone()).await;
     capture.record("list_branches", r.clone()).await;

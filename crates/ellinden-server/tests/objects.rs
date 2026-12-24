@@ -2,6 +2,8 @@
 mod edits;
 #[path = "objects/history.rs"]
 mod history;
+#[path = "service/merge.rs"]
+mod merge;
 #[path = "common/metadata.rs"]
 mod metadata;
 
@@ -21,6 +23,7 @@ use ellinden_server::objects::{GitObjects, TreeEntry, collisions, validate_path}
 #[derive(Default)]
 struct Fixture {
     objects: HashMap<ObjectId, RawObject>,
+    history: Option<merge::History>,
     attempts: std::sync::Mutex<Vec<CommitRequest>>,
     ref_reads: std::sync::atomic::AtomicUsize,
     tip: std::sync::Mutex<Option<ObjectId>>,
@@ -32,8 +35,8 @@ impl Backend for Fixture {
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             object_format: ObjectFormat::Sha1,
-            max_commit_request_bytes: 16,
-            non_utf8_paths: true,
+            max_commit_request_bytes: self.history.as_ref().map_or(16, |h| h.limit),
+            non_utf8_paths: self.history.as_ref().is_none_or(|h| h.non_utf8),
             merge_commits: false,
             atomic_ref_updates: false,
             reclaims_unreachable_objects: false,
@@ -61,6 +64,26 @@ impl Backend for Fixture {
     ) -> Result<RefSnapshot, BackendError> {
         self.ref_reads
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if let Some(history) = &self.history {
+            return Ok(RefSnapshot {
+                head: "refs/heads/main".into(),
+                refs: vec![
+                    GitRef {
+                        name: "refs/heads/main".into(),
+                        object_id: history
+                            .moved
+                            .lock()
+                            .unwrap()
+                            .clone()
+                            .unwrap_or_else(|| history.target.clone()),
+                    },
+                    GitRef {
+                        name: "refs/heads/topic".into(),
+                        object_id: history.source.clone(),
+                    },
+                ],
+            });
+        }
         Ok(RefSnapshot {
             head: "refs/heads/main".into(),
             refs: self
@@ -98,9 +121,26 @@ impl Backend for Fixture {
     async fn update_refs(
         &self,
         _: &BackendRepositoryId,
-        _: &[RefUpdate],
+        updates: &[RefUpdate],
     ) -> Result<Vec<RefOutcome>, BackendError> {
-        unreachable!()
+        let h = self.history.as_ref().unwrap();
+        assert_eq!(
+            updates,
+            &[RefUpdate {
+                name: "refs/heads/main".into(),
+                expected: RefExpectation::At(self.tip.clone()),
+                new: Some(h.source.clone())
+            }]
+        );
+        let mut moved = h.moved.lock().unwrap();
+        if moved.is_none() {
+            *moved = Some(h.source.clone());
+            return Err(BackendError::Unavailable);
+        }
+        Ok(vec![RefOutcome {
+            name: updates[0].name.clone(),
+            rejection: Some(RefRejection::Stale),
+        }])
     }
     async fn is_ancestor(
         &self,
@@ -110,6 +150,15 @@ impl Backend for Fixture {
     ) -> Result<bool, BackendError> {
         unreachable!()
     }
+    async fn merge_bases(
+        &self,
+        _: &BackendRepositoryId,
+        _: &ObjectId,
+        _: &ObjectId,
+    ) -> Result<MergeBases, BackendError> {
+        Ok(self.history.as_ref().unwrap().bases.clone())
+    }
+
     async fn create_commit(
         &self,
         _: &BackendRepositoryId,

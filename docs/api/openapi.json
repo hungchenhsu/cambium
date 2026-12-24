@@ -455,6 +455,43 @@
         ],
         "type": "object"
       },
+      "ConflictKind": {
+        "enum": [
+          "content",
+          "binary",
+          "too_large",
+          "added_by_both",
+          "modified_and_deleted",
+          "type",
+          "directory_and_file",
+          "submodule"
+        ],
+        "type": "string"
+      },
+      "Contents": {
+        "oneOf": [
+          {
+            "required": [
+              "contents"
+            ]
+          },
+          {
+            "required": [
+              "contents_b64"
+            ]
+          }
+        ],
+        "properties": {
+          "contents": {
+            "type": "string"
+          },
+          "contents_b64": {
+            "contentEncoding": "base64",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CreateEphemeralBranchInput": {
         "additionalProperties": false,
         "properties": {
@@ -2229,6 +2266,228 @@
         ],
         "type": "object"
       },
+      "MergeBranchInput": {
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "resolutions": {
+              "minItems": 1
+            }
+          },
+          "required": [
+            "resolutions"
+          ]
+        },
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "description": "Compute without writing or reserving an idempotency key.",
+            "type": "boolean"
+          },
+          "expected_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The source_commit_id of the conflicts being resolved. Required with resolutions."
+          },
+          "expected_target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The target_commit_id of the conflicts being resolved. Required with resolutions."
+          },
+          "idempotency_key": {
+            "description": "Reuse this key to retry the same mutation safely.",
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[ -~]+$",
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provenance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Provenance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repository_id": {
+            "$ref": "#/components/schemas/RepositoryId"
+          },
+          "resolutions": {
+            "description": "One per path that was reported as a conflict, including those already sent.",
+            "items": {
+              "$ref": "#/components/schemas/Resolution"
+            },
+            "type": "array"
+          },
+          "source": {
+            "type": "string"
+          },
+          "target": {
+            "description": "Defaults to the repository's default branch.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "repository_id",
+          "source"
+        ],
+        "then": {
+          "properties": {
+            "expected_source": {
+              "type": "string"
+            },
+            "expected_target": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "expected_source",
+            "expected_target"
+          ]
+        },
+        "type": "object"
+      },
+      "MergeBranchResponse": {
+        "properties": {
+          "commit_id": {
+            "$ref": "#/components/schemas/ObjectId",
+            "description": "The target after the operation. Omitted for dry runs."
+          },
+          "conflict_count": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/MergeConflict"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "line_merged": {
+            "items": {
+              "$ref": "#/components/schemas/Path"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "merge_base_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "path_collision_check_complete": {
+            "type": "boolean"
+          },
+          "provenance_recorded": {
+            "type": "boolean"
+          },
+          "source_commit_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MergeStatus"
+          },
+          "target_commit_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "source_commit_id",
+          "target_commit_id",
+          "merge_base_id",
+          "conflict_count",
+          "conflicts",
+          "line_merged"
+        ],
+        "type": "object"
+      },
+      "MergeConflict": {
+        "oneOf": [
+          {
+            "required": [
+              "path"
+            ]
+          },
+          {
+            "required": [
+              "path_b64"
+            ]
+          }
+        ],
+        "properties": {
+          "base_blob_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "hunks": {
+            "items": {
+              "$ref": "#/components/schemas/Contents"
+            },
+            "type": "array"
+          },
+          "hunks_truncated": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ConflictKind"
+          },
+          "path": {
+            "type": "string"
+          },
+          "path_b64": {
+            "contentEncoding": "base64",
+            "type": "string"
+          },
+          "source_blob_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "target_blob_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "MergeStatus": {
+        "enum": [
+          "up_to_date",
+          "fast_forward",
+          "squashed",
+          "conflicts"
+        ],
+        "type": "string"
+      },
       "MintTokenInput": {
         "additionalProperties": false,
         "properties": {
@@ -2307,6 +2566,30 @@
       "ObjectId": {
         "description": "SHA-1 at the current protocol version. Never accepts abbreviated hashes.",
         "type": "string"
+      },
+      "Path": {
+        "oneOf": [
+          {
+            "required": [
+              "path"
+            ]
+          },
+          {
+            "required": [
+              "path_b64"
+            ]
+          }
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "path_b64": {
+            "contentEncoding": "base64",
+            "type": "string"
+          }
+        },
+        "type": "object"
       },
       "PromoteBranchInput": {
         "additionalProperties": false,
@@ -2619,6 +2902,201 @@
         ],
         "type": "object"
       },
+      "Resolution": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "oneOf": [
+                  {
+                    "required": [
+                      "path"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "path_b64"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "description": "Use one side's whole file and mode, or its deletion. Everything the other side\nchanged in this file is dropped, also outside the conflicts.",
+            "properties": {
+              "action": {
+                "const": "take",
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "path_b64": {
+                "contentEncoding": "base64",
+                "type": "string"
+              },
+              "side": {
+                "$ref": "#/components/schemas/Side"
+              }
+            },
+            "required": [
+              "action",
+              "side"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "oneOf": [
+                  {
+                    "required": [
+                      "path"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "path_b64"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "description": "Edit the merged file, which already has both sides' other changes and shows each\nconflict between `<<<<<<< target`, `=======` and `>>>>>>> source` lines. Replace\nevery conflict including its marker lines. Only for `content` conflicts.",
+            "properties": {
+              "action": {
+                "const": "edit",
+                "type": "string"
+              },
+              "edits": {
+                "items": {
+                  "$ref": "#/components/schemas/Edit"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "path": {
+                "type": "string"
+              },
+              "path_b64": {
+                "contentEncoding": "base64",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "edits"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "oneOf": [
+                  {
+                    "required": [
+                      "path"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "path_b64"
+                    ]
+                  }
+                ]
+              },
+              {
+                "oneOf": [
+                  {
+                    "required": [
+                      "contents"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "contents_b64"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "description": "Write the whole file. The mode defaults to the merged one.",
+            "properties": {
+              "action": {
+                "const": "put",
+                "type": "string"
+              },
+              "contents": {
+                "type": "string"
+              },
+              "contents_b64": {
+                "contentEncoding": "base64",
+                "type": "string"
+              },
+              "mode": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/FileMode"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "path": {
+                "type": "string"
+              },
+              "path_b64": {
+                "contentEncoding": "base64",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "oneOf": [
+                  {
+                    "required": [
+                      "path"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "path_b64"
+                    ]
+                  }
+                ]
+              }
+            ],
+            "description": "Delete the file or directory.",
+            "properties": {
+              "action": {
+                "const": "delete",
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "path_b64": {
+                "contentEncoding": "base64",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "RevokeTokenInput": {
         "additionalProperties": false,
         "properties": {
@@ -2659,6 +3137,13 @@
           "repo:write",
           "repo:admin",
           "tenant:admin"
+        ],
+        "type": "string"
+      },
+      "Side": {
+        "enum": [
+          "source",
+          "target"
         ],
         "type": "string"
       },
@@ -3989,6 +4474,80 @@
           }
         },
         "summary": "List byte-preserving tree entries with pagination.",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/operations/merge_branch": {
+      "post": {
+        "operationId": "merge_branch",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeBranchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeBranchResponse"
+                }
+              }
+            },
+            "description": "The operation succeeded.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "summary": "Merge the source branch into the target without a checkout: it fast-forwards, or adds one squashed commit. When status is conflicts, nothing was written; repeat the call with both expected commit IDs, a resolution for every conflict so far, and a new idempotency key.",
         "tags": [
           "content"
         ]
