@@ -225,6 +225,7 @@ pub struct CommitProvenance {
 pub struct GitIdentity {
     pub name: String,
     pub email: String,
+    #[schemars(extend("format" = "date-time"))]
     pub time: String,
 }
 
