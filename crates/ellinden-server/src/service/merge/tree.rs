@@ -57,12 +57,21 @@ fn has_mode(entry: &TreeEntry, mode: FileMode) -> bool {
     entry.mode == mode.git_mode() || file_mode(entry) == Some(mode)
 }
 
-/// The mode for a path's contents: the side that changed it, or the file that exists.
-fn merged_mode(entries: &Entries) -> Option<FileMode> {
-    let [base, target, source] = entries.each_ref().map(|e| e.as_ref().and_then(file_mode));
-    match (base, target, source) {
-        (Some(b), Some(t), Some(s)) => Some(if t == b { s } else { t }),
-        _ => target.or(source),
+/// The mode for a path's contents: the side that changed it, or the one that exists.
+fn merged_mode(entries: &Entries, field: &str) -> Result<FileMode, ApiError> {
+    let [base, target, source] = entries.each_ref().map(|entry| {
+        let entry = entry.as_ref()?;
+        file_mode(entry).or((entry.mode == 0o120000).then_some(FileMode::Symlink))
+    });
+    let link = |mode| mode == FileMode::Symlink;
+    match (target, source) {
+        // The contents alone do not say which one they are meant for.
+        (Some(t), Some(s)) if link(t) != link(s) => Err(ApiError::invalid(
+            field,
+            "Supply a mode; only one side is a symbolic link",
+        )),
+        (Some(t), Some(s)) => Ok(if base == Some(t) { s } else { t }),
+        _ => Ok(target.or(source).unwrap_or(FileMode::Regular)),
     }
 }
 
@@ -119,7 +128,7 @@ async fn decide(
     if [b, t, s].into_iter().any(|e| file_mode(e).is_none()) {
         return conflict(Type);
     }
-    let merged_mode = merged_mode(entries).ok_or_else(internal)?;
+    let merged_mode = merged_mode(entries, "source")?;
     if t.object_id == s.object_id || s.object_id == b.object_id {
         if has_mode(t, merged_mode) {
             return Ok(Choice::Keep);
@@ -233,7 +242,10 @@ async fn resolve(
             mode,
             ..
         } => Choice::Put(
-            mode.or(merged_mode(entries)).unwrap_or(FileMode::Regular),
+            match mode {
+                Some(mode) => *mode,
+                None => merged_mode(entries, &format!("resolutions[{index}].mode"))?,
+            },
             decode_pair(contents.as_deref(), contents_b64.as_deref(), "contents")?,
         ),
         Resolution::Edit { edits, .. } => {
@@ -241,7 +253,7 @@ async fn resolve(
             let file = merged
                 .ok_or_else(|| ApiError::invalid(&field, "Only content conflicts can be edited"))?;
             Choice::Put(
-                merged_mode(entries).ok_or_else(internal)?,
+                merged_mode(entries, &field)?,
                 file.resolve(edits, &field, limit, search).await?,
             )
         }

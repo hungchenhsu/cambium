@@ -577,6 +577,46 @@ async fn taking_a_replacement_directory_uses_exactly_the_chosen_subtree() {
 }
 
 #[tokio::test]
+async fn a_put_without_a_mode_keeps_links_and_never_guesses() {
+    const LINK: u32 = 0o120000;
+    let case = Case::new(fixture(
+        &[
+            (b"gone", LINK, b"x"),
+            (b"link", LINK, b"x"),
+            (b"mixed", FILE, b"x"),
+        ],
+        &[(b"link", LINK, b"l"), (b"mixed", LINK, b"l")],
+        &[
+            (b"gone", LINK, b"r"),
+            (b"link", LINK, b"r"),
+            (b"mixed", FILE, b"r"),
+        ],
+    ))
+    .await;
+    let put = |path: &str| json!({"action":"put","path":path,"contents":"new"});
+    let mut all = [put("gone"), put("link"), put("mixed")];
+    let refused = case.call(case.resolve(json!(all))).await;
+    let field = &refused.body["error"]["details"]["field"];
+    assert_eq!(field, "resolutions[2].mode", "{}", refused.body);
+    all[2]["mode"] = json!("regular");
+    let request = case.squash(case.resolve(json!(all))).await;
+    let modes: BTreeMap<_, _> = request
+        .changes
+        .iter()
+        .map(|change| match change {
+            FileChange::Put { path, mode, .. } => (path.as_slice(), *mode),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    let expected = [
+        (b"gone".as_slice(), FileMode::Symlink),
+        (b"link", FileMode::Symlink),
+        (b"mixed", FileMode::Regular),
+    ];
+    assert_eq!(modes, expected.into());
+}
+
+#[tokio::test]
 async fn files_too_large_to_compare_are_conflicts() {
     let lines = |count: usize| {
         ["b", "t", "s"].map(|first| format!("{first}\n{}", "x\n".repeat(count - 1)).into_bytes())

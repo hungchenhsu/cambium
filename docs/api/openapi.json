@@ -3022,7 +3022,7 @@
                 ]
               }
             ],
-            "description": "Write the whole file. The mode defaults to the merged one.",
+            "description": "Write the whole file. The mode defaults to the merged one, and is required if only\none side is a symbolic link.",
             "properties": {
               "action": {
                 "const": "put",

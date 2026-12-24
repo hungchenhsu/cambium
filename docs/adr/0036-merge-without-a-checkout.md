@@ -54,6 +54,7 @@ At most 100 conflicts are listed, with `conflict_count` for the total.
   conflict markers. It is refused while a marker of the merge remains;
 - `put` or `delete`, as in `write_changeset`, except that a `put` without a mode keeps
   the merged one. Without a common version it keeps the target's, or else the source's.
+  If only one side is a symbolic link, a mode is required.
 
 A resolution for a path without a conflict is refused, so that a merge cannot carry
 unrelated edits. Resolving some of the conflicts returns the rest, so more than 100 can

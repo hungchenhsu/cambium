@@ -61,7 +61,8 @@ pub enum Resolution {
         #[schemars(length(min = 1))]
         edits: Vec<Edit>,
     },
-    /// Write the whole file. The mode defaults to the merged one.
+    /// Write the whole file. The mode defaults to the merged one, and is required if only
+    /// one side is a symbolic link.
     #[schemars(transform = resolution)]
     Put {
         path: Option<String>,

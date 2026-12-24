@@ -197,6 +197,7 @@ Paths and hunk contents use the same byte pairs as `read_file`.
   outside the conflicts. To keep both, use `edit`.
 - `put` and `delete` work as in `write_changeset`. A `put` without a `mode` keeps
   the merged mode, or without a common version the target's, or else the source's.
+  If only one side is a symbolic link, `mode` is required.
   At a directory/file conflict the path names the whole entry. Deleting a
   directory removes its contents. A choice that converts a file to a directory or
   the reverse is refused.
