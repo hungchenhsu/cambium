@@ -4,6 +4,10 @@
 ([ADR-0019](adr/0019-cli.md)). It has one command per API call and adds no
 behavior of its own.
 
+Set `ELLINDEN_TOKEN` to the token that `admin connect` printed
+([quickstart](quickstart.md#connect-your-agent)), or read it from the credential file of
+the quickstart's scripted demo, as here:
+
 ```sh
 cargo build --release -p ellinden-cli
 export ELLINDEN_TOKEN="$(python3 -c 'import json; print(json.load(open(".ellinden-bootstrap.json"))["token"])')"
@@ -16,11 +20,11 @@ target/release/ellinden-cli --json call list_repositories
 | --- | --- |
 | `--url` | HTTP or HTTPS API base URL. Defaults to `ELLINDEN_URL`, then `http://127.0.0.1:8080` |
 | `--token-file` | Read the token from a file. Otherwise `ELLINDEN_TOKEN` is used. Tokens are never accepted as arguments |
-| `--json` | Print exactly the API's JSON response body on one line, for success and failure alike |
+| `--json` | Print exactly the API's JSON response body on one line, for success and failure alike. For `operations`, print the `tools/list` result |
 | `call <operation>` | `POST /v1/operations/<operation>` |
 | `--input` | A JSON object, `@path` to read a file, or `-` for standard input. Defaults to `{}` |
 | `--idempotency-key` | Sent as `Idempotency-Key`. Reuse it with the same input to retry a mutation safely |
-| `operations` | List the server's operations, from MCP `tools/list` |
+| `operations` | List the operations that the token may call, from MCP `tools/list` |
 
 Token files, input files and standard input must be UTF-8; a byte order mark at
 the start is ignored. Windows PowerShell 5.1 writes UTF-16 with `>`, which is

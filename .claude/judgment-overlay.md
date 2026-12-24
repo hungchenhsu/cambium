@@ -1,4 +1,4 @@
-# Judgment Overlay: ellinden (last updated 2026-12-23)
+# Judgment Overlay: ellinden (last updated 2026-12-24)
 
 Generic rules live in each agent's own global configuration. This file holds only ellinden-specific judgment: caution domains, verification commands, permissions, and where lessons go.
 
@@ -8,14 +8,14 @@ Generic rules live in each agent's own global configuration. This file holds onl
 - **Authentication, authorization, and tenant isolation:** tokens, git traffic authorization, network exposure of a backend's own API, directory permissions, human and agent identity, and approvals.
 - **Licensing and third-party code:** license files, ADR-0024 and ADR-0031, crate `license` fields, new dependencies, imported code, and the DCO terms and workflow.
 - **Public exposure:** secrets, credentials, personal data, and business information.
-- **CI workflows** under `.github/workflows/`, because they run on contributors' pull requests.
+- **CI workflows** under `.github/workflows/` and `.github/actions/`, because they run on contributors' pull requests.
 - **Releases:** publishing to crates.io, container registries, or GitHub Releases. Published names and versions cannot be reclaimed.
 
 When unsure, anything that could make written data unreadable, let one tenant reach another tenant's data, or change anyone's license obligations is in a caution domain.
 
 ## 2. Verification commands
 
-The workspace pins Rust 1.99.1 and cargo-deny 0.20.2. CI includes the DCO workflow, Rust checks, the license policy, the Postgres store suite, the Compose end-to-end test, the Enroute patch check, the packaging checks, and the security advisory scans; only the Compose, Enroute, packaging, release-build, and security workflows have path filters, and the security workflow also runs weekly. See `docs/development.md` for prerequisites and evidence boundaries.
+The workspace pins Rust 1.99.1 and cargo-deny 0.20.2. CI includes the DCO workflow, Rust checks, the license policy, the Postgres store suite, the Compose end-to-end test, the Enroute patch check, the packaging checks, and the security advisory scans; only the Compose, Enroute, packaging, release-build, and security workflows have path filters, and the security workflow also runs weekly. The publish workflow is started by hand on `main`, and no pull request can test its publish job (`docs/releasing.md`). See `docs/development.md` for prerequisites and evidence boundaries.
 
 | Change touches | Minimum verification | Source of truth |
 | --- | --- | --- |
