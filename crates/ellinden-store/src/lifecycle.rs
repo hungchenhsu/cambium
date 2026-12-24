@@ -1,16 +1,21 @@
 //! Tenant-scoped lifecycle records. Deployment scans are restricted to the lock owner.
 
+use std::collections::HashSet;
+
 use async_trait::async_trait;
-use ellinden_protocol::{Actor, BranchId, ObjectId, Principal, RepositoryId, TenantId};
+use ellinden_protocol::{Actor, BranchId, IdentityId, ObjectId, Principal, RepositoryId, TenantId};
 use serde::{Deserialize, Serialize};
 
 use crate::{RepositoryRecord, StoreResult, operations::OperationsStore};
+
+pub const BACKUP_PREFIX: &str = "refs/ellinden-backup/";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BranchCreation {
     pub id: BranchId,
     pub repository_id: RepositoryId,
     pub name: String,
+    pub backup_of: Option<String>,
     pub start_commit: ObjectId,
     pub expires_at_ms: i64,
 }
@@ -21,6 +26,7 @@ pub struct BranchRecord {
     pub id: BranchId,
     pub repository_id: RepositoryId,
     pub name: String,
+    pub backup_of: Option<String>,
     pub start_commit: ObjectId,
     pub creation_backend_id: String,
     pub expires_at_ms: i64,
@@ -58,6 +64,30 @@ pub trait LifecycleStore: OperationsStore {
         after: Option<&BranchId>,
         limit: u32,
     ) -> StoreResult<Vec<BranchRecord>>;
+    async fn branch_owner(
+        &self,
+        tenant: &TenantId,
+        repo: &RepositoryId,
+        name: &str,
+    ) -> StoreResult<Option<BranchRecord>>;
+    async fn live_backups(
+        &self,
+        tenant: &TenantId,
+        repo: &RepositoryId,
+        original: &str,
+        commit: Option<&ObjectId>,
+        now_ms: i64,
+    ) -> StoreResult<Vec<BranchRecord>>;
+    /// All live backups and those of one identity. A pending receipt reserves a slot.
+    /// A deleted active ref does not.
+    async fn live_backup_count(
+        &self,
+        tenant: &TenantId,
+        repo: &RepositoryId,
+        identity: &IdentityId,
+        present: &HashSet<String>,
+        now_ms: i64,
+    ) -> StoreResult<(usize, usize)>;
     async fn change_branch(
         &self,
         principal: &Principal,

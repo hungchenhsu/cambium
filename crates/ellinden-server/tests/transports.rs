@@ -502,6 +502,10 @@ async fn http_mcp_and_stock_git_share_live_authorization() {
             json!({"repository_id": repo, "branch_id": branch_id}),
         ),
         ("list_branches", json!({"repository_id": repo})),
+        (
+            "restore_branch",
+            json!({"repository_id": repo, "branch_id": branch_id}),
+        ),
         ("request_compaction", json!({"repository_id": repo})),
         ("get_reclamation", json!({"repository_id": repo})),
         (
@@ -1410,4 +1414,295 @@ async fn binary_serves_repositories_on_two_instances() {
         urls.contains(&eastern) && urls.contains(&western),
         "{urls:?}"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
+async fn git_protects_rewrites_and_only_a_human_admin_can_remove_backups() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!(
+        "http://{}/api/enroute/hooks",
+        listener.local_addr().unwrap()
+    );
+    let signing = SigningKey::from_seed(&[13; 32]);
+    let server =
+        common::Server::start_with_hooks(Some((&endpoint, &signing.to_pem().unwrap()))).await;
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
+    let now = SystemClock.now_ms();
+    let admin = new_token().unwrap();
+    let owner = store
+        .deployment_bootstrap(
+            &Bootstrap {
+                tenant_slug: "safety".into(),
+                human_name: "Operator".into(),
+                token_hash: token_hash(&admin).unwrap(),
+                expires_at_ms: now + 86_400_000,
+            },
+            now,
+        )
+        .await
+        .unwrap();
+    let app = Arc::new(App::new(
+        store,
+        Arc::new(server.backend.clone()),
+        Arc::new(SystemClock),
+        &[33; 32],
+        server.git.clone(),
+    ));
+    let policy = Arc::new(Policy::new(app.clone()));
+    let adapter =
+        Arc::new(HookAdapter::new(vec![signing.verifying_key()], &endpoint, policy).unwrap());
+    let task =
+        tokio::spawn(async move { axum::serve(listener, hook_router(adapter)).await.unwrap() });
+    let call = async |token: &str, op: &str, input: Value, status: u16| {
+        let reply = app.call(token.into(), op.into(), input, None).await;
+        assert_eq!(reply.status, status, "{op}: {}", reply.body);
+        reply.body
+    };
+    let project = call(
+        &admin,
+        "create_repository",
+        json!({"name":"project","default_branch":"trunk"}),
+        200,
+    )
+    .await;
+    let repo = &project["repository_id"];
+    let url = project["git_url"].as_str().unwrap();
+    let agent_id = call(
+        &admin,
+        "create_identity",
+        json!({"kind":"agent","name":"Writer","owner_id":owner.actor.identity_id}),
+        200,
+    )
+    .await;
+    let mint = async |id: Value, scope: &str| {
+        call(
+            &admin,
+            "mint_token",
+            json!({"identity_id":id,"scope":scope,"repositories":[repo]}),
+            200,
+        )
+        .await["token"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let agent = mint(agent_id["identity_id"].clone(), "repo:admin").await;
+    let writer = mint(json!(owner.actor.identity_id), "repo:write").await;
+    let backups = async |name: &str| {
+        call(
+            &agent,
+            "list_branches",
+            json!({"repository_id":repo,"backup_of":name}),
+            200,
+        )
+        .await["branches"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    git(root, None, &["init", "-b", "trunk"], true);
+    git(root, None, &["remote", "add", "origin", url], true);
+    let commit = |message: &str| {
+        git(
+            root,
+            None,
+            &[
+                "-c",
+                "user.name=Tester",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "--allow-empty",
+                "-m",
+                message,
+            ],
+            true,
+        );
+        git(root, None, &["rev-parse", "HEAD"], true)
+            .trim()
+            .to_owned()
+    };
+    let push = |token: &str, specs: &[&str], ok| {
+        git(
+            root,
+            Some(token),
+            &[&["push", "origin"][..], specs].concat(),
+            ok,
+        );
+    };
+    let remote = |name: &str| git(root, Some(&agent), &["ls-remote", "origin", name], true);
+    let a = commit("base");
+    push(
+        &agent,
+        &[
+            "HEAD:refs/heads/trunk",
+            "HEAD:refs/tags/v1",
+            "HEAD:refs/heads/merged",
+        ],
+        true,
+    );
+    let b = commit("first");
+    push(
+        &agent,
+        &[
+            "HEAD:trunk",
+            "HEAD:refs/heads/also",
+            "HEAD:refs/heads/topic",
+        ],
+        true,
+    );
+    push(&agent, &[":refs/heads/merged"], true);
+    assert!(backups("merged").await.is_empty());
+    push(
+        &agent,
+        &["+HEAD~:refs/heads/trunk", "+HEAD:refs/tags/v1"],
+        false,
+    );
+    push(&agent, &[":refs/tags/v1"], false);
+    assert!(remote("refs/tags/v1").starts_with(&a));
+    assert!(remote("refs/heads/trunk").starts_with(&b));
+    assert!(backups("trunk").await.is_empty());
+
+    // Losing the old default tip in this push also removes the containment of 'also'.
+    push(
+        &writer,
+        &["+HEAD~:refs/heads/trunk", ":refs/heads/also"],
+        true,
+    );
+    assert_eq!(backups("also").await.len(), 1);
+    let trunk = backups("trunk").await;
+    assert_eq!(trunk.len(), 1);
+    git(root, None, &["reset", "--hard", "HEAD~"], true);
+    let c = commit("replacement");
+    push(&agent, &["+HEAD:refs/heads/topic"], true);
+    let topic = backups("refs/heads/topic").await;
+    assert_eq!(topic.len(), 1);
+    let source = &topic[0];
+    let name = source["name"].as_str().unwrap();
+    assert_eq!(source["backup_of"], "refs/heads/topic");
+    assert_eq!(
+        name,
+        format!(
+            "refs/ellinden-backup/{}",
+            source["branch_id"].as_str().unwrap()
+        )
+    );
+    assert!(remote(name).starts_with(&b));
+    git(root, Some(&agent), &["clone", url, "reader"], true);
+    let clone = root.join("reader");
+    git(&clone, None, &["show-ref", "--verify", name], false);
+    git(&clone, None, &["cat-file", "-e", &b], false);
+    git(&clone, Some(&agent), &["fetch", "origin", name], true);
+    assert_eq!(
+        git(&clone, None, &["rev-parse", "FETCH_HEAD"], true).trim(),
+        b
+    );
+    let restore = |branch: &Value| json!({"repository_id":repo,"branch_id":branch["branch_id"]});
+    assert_eq!(
+        call(&agent, "restore_branch", restore(source), 200).await["commit_id"],
+        b
+    );
+    assert!(remote("refs/heads/topic").starts_with(&b));
+    let both = backups("topic").await;
+    assert_eq!(both.len(), 2);
+    let undo = both.iter().find(|item| *item != source).unwrap();
+    assert_eq!(
+        call(&agent, "restore_branch", restore(undo), 200).await["commit_id"],
+        c
+    );
+    assert!(remote("refs/heads/topic").starts_with(&c));
+    push(&agent, &[":refs/heads/topic"], true);
+    assert_eq!(backups("topic").await.len(), 2);
+    call(&agent, "restore_branch", restore(source), 200).await;
+    assert!(remote("refs/heads/topic").starts_with(&b));
+
+    push(&admin, &["HEAD:refs/ellinden-backup/forged"], false);
+    push(&admin, &[&format!("+HEAD:{name}")], false);
+    for (op, input) in [
+        (
+            "write_changeset",
+            json!({"repository_id":repo,"branch":name,"message":"write","changes":[{"action":"put","path":"f","contents":"x"}]}),
+        ),
+        (
+            "create_ephemeral_branch",
+            json!({"repository_id":repo,"name":name,"start_commit":a}),
+        ),
+        ("promote_branch", restore(source)),
+        (
+            "extend_branch",
+            json!({"repository_id":repo,"branch_id":source["branch_id"],"ttl_seconds":100}),
+        ),
+    ] {
+        assert_eq!(
+            call(&admin, op, input, 400).await["error"]["code"],
+            "invalid_request"
+        );
+    }
+    let delete = format!(":{name}");
+    push(&agent, &[&delete], false);
+    push(&writer, &[&delete], false);
+    assert!(remote(name).starts_with(&b));
+    push(&admin, &[&delete], true);
+    assert!(remote(name).is_empty());
+    assert_eq!(
+        call(&admin, "restore_branch", restore(source), 404).await["error"]["code"],
+        "not_found"
+    );
+    assert_eq!(backups("topic").await, std::slice::from_ref(undo));
+    push(&agent, &[":refs/heads/topic"], true);
+    let replaced = backups("topic").await;
+    assert_eq!(replaced.len(), 2);
+    assert!(
+        replaced
+            .iter()
+            .any(|item| remote(item["name"].as_str().unwrap()).starts_with(&b))
+    );
+
+    push(&agent, &["HEAD:trunk"], true);
+    assert_eq!(
+        call(&agent, "restore_branch", restore(&trunk[0]), 403).await["error"]["code"],
+        "permission_denied"
+    );
+    assert_eq!(backups("trunk").await.len(), 1);
+    call(&writer, "restore_branch", restore(&trunk[0]), 200).await;
+    assert!(remote("refs/heads/trunk").starts_with(&b));
+
+    let create: Vec<_> = (0..21)
+        .map(|i| format!("HEAD:refs/heads/batch-{i}"))
+        .collect();
+    push(
+        &agent,
+        &create.iter().map(String::as_str).collect::<Vec<_>>(),
+        true,
+    );
+    let rewrite: Vec<_> = (0..21)
+        .map(|i| format!("+HEAD~:refs/heads/batch-{i}"))
+        .collect();
+    let specs: Vec<_> = rewrite.iter().map(String::as_str).collect();
+    push(&agent, &specs, false);
+    assert_eq!(
+        remote("refs/heads/batch-*")
+            .lines()
+            .filter(|line| line.starts_with(&c))
+            .count(),
+        21
+    );
+    let before = remote("refs/ellinden-backup/*").lines().count();
+    assert!(backups("batch-0").await.is_empty());
+    let start = std::time::Instant::now();
+    push(&agent, &specs[..20], true);
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(8),
+        "{:?}",
+        start.elapsed()
+    );
+    assert_eq!(
+        remote("refs/ellinden-backup/*").lines().count(),
+        before + 20
+    );
+    task.abort();
 }

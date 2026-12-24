@@ -227,6 +227,9 @@
       },
       "BranchBody": {
         "properties": {
+          "backup_of": {
+            "type": "string"
+          },
           "branch_id": {
             "$ref": "#/components/schemas/BranchId"
           },
@@ -456,6 +459,9 @@
       },
       "CreateEphemeralBranchResponse": {
         "properties": {
+          "backup_of": {
+            "type": "string"
+          },
           "branch_id": {
             "$ref": "#/components/schemas/BranchId"
           },
@@ -1417,6 +1423,9 @@
       },
       "ExtendBranchResponse": {
         "properties": {
+          "backup_of": {
+            "type": "string"
+          },
           "branch_id": {
             "$ref": "#/components/schemas/BranchId"
           },
@@ -1561,6 +1570,9 @@
       },
       "GetBranchResponse": {
         "properties": {
+          "backup_of": {
+            "type": "string"
+          },
           "branch_id": {
             "$ref": "#/components/schemas/BranchId"
           },
@@ -1858,6 +1870,13 @@
       "ListBranchesInput": {
         "additionalProperties": false,
         "properties": {
+          "backup_of": {
+            "description": "Only live backups of this branch.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "idempotency_key": {
             "description": "Reuse this key to retry the same mutation safely.",
             "maxLength": 255,
@@ -2206,6 +2225,9 @@
       },
       "PromoteBranchResponse": {
         "properties": {
+          "backup_of": {
+            "type": "string"
+          },
           "branch_id": {
             "$ref": "#/components/schemas/BranchId"
           },
@@ -2489,6 +2511,44 @@
           "conflict_count",
           "conflicts",
           "conflicts_truncated"
+        ],
+        "type": "object"
+      },
+      "RestoreBranchInput": {
+        "additionalProperties": false,
+        "properties": {
+          "branch_id": {
+            "$ref": "#/components/schemas/BranchId"
+          },
+          "idempotency_key": {
+            "description": "Reuse this key to retry the same mutation safely.",
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[ -~]+$",
+            "type": "string"
+          },
+          "repository_id": {
+            "$ref": "#/components/schemas/RepositoryId"
+          }
+        },
+        "required": [
+          "repository_id",
+          "branch_id"
+        ],
+        "type": "object"
+      },
+      "RestoreBranchResponse": {
+        "properties": {
+          "commit_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "commit_id"
         ],
         "type": "object"
       },
@@ -4145,6 +4205,80 @@
         "summary": "Request immediate storage reclamation for a repository.",
         "tags": [
           "repositories"
+        ]
+      }
+    },
+    "/v1/operations/restore_branch": {
+      "post": {
+        "operationId": "restore_branch",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreBranchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreBranchResponse"
+                }
+              }
+            },
+            "description": "The operation succeeded.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "summary": "Restore the original branch from a live backup.",
+        "tags": [
+          "branches"
         ]
       }
     },

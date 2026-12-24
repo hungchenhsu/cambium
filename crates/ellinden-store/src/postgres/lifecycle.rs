@@ -1,6 +1,6 @@
 use super::*;
-use crate::lifecycle::{BranchCreation, BranchRecord, LifecycleStore};
-use ellinden_protocol::BranchId;
+use crate::lifecycle::{BACKUP_PREFIX, BranchCreation, BranchRecord, LifecycleStore};
+use ellinden_protocol::{BranchId, IdentityId, ObjectId};
 
 fn branch(row: &PgRow) -> StoreResult<BranchRecord> {
     Ok(BranchRecord {
@@ -8,6 +8,7 @@ fn branch(row: &PgRow) -> StoreResult<BranchRecord> {
         id: parse(row.try_get("id")?)?,
         repository_id: parse(row.try_get("repository_id")?)?,
         name: row.try_get("name")?,
+        backup_of: row.try_get("backup_of")?,
         start_commit: parse(row.try_get("start_commit")?)?,
         creation_backend_id: row.try_get("creation_backend_id")?,
         expires_at_ms: row.try_get("expires_at_ms")?,
@@ -52,6 +53,7 @@ impl LifecycleStore for PostgresStore {
             let existing = branch(&row)?;
             if existing.repository_id != input.repository_id
                 || existing.name != input.name
+                || existing.backup_of != input.backup_of
                 || existing.start_commit != input.start_commit
             {
                 return Err(StoreError::Corrupt);
@@ -61,12 +63,21 @@ impl LifecycleStore for PostgresStore {
         if input.expires_at_ms <= now_ms {
             return Err(request(ErrorCode::BranchExpired));
         }
+        // A lost receipt may still activate the first backup. Wait for recovery.
+        if let Some(original) = &input.backup_of {
+            let pending: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM branches WHERE tenant_id = $1 AND repository_id = $2 AND backup_of = $3 AND start_commit = $4 AND state = 'creating' AND expires_at_ms > $5)")
+                .bind(principal.tenant_id.as_str()).bind(repo.id.as_str()).bind(original)
+                .bind(input.start_commit.as_str()).bind(now_ms).fetch_one(&mut *tx).await?;
+            if pending {
+                return Err(request(ErrorCode::RepositoryBusy));
+            }
+        }
         let backend = format!(
             "{}/{}/g{}",
             principal.tenant_id, repo.id, repo.active_generation
         );
-        sqlx::query("INSERT INTO branches (tenant_id, id, repository_id, name, expires_at_ms, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind, creation_backend_id, start_commit) VALUES ($1, $2, $3, $4, $5, 'creating', $6, $7, $8, $9, $10, $11, $12, $13)")
-            .bind(principal.tenant_id.as_str()).bind(input.id.as_str()).bind(repo.id.as_str()).bind(&input.name).bind(input.expires_at_ms).bind(now_ms).bind(principal.actor.identity_id.as_str()).bind(kind_name(principal.actor.kind)).bind(now_ms).bind(principal.actor.identity_id.as_str()).bind(kind_name(principal.actor.kind)).bind(&backend).bind(input.start_commit.as_str()).execute(&mut *tx).await.map_err(map_unique)?;
+        sqlx::query("INSERT INTO branches (tenant_id, id, repository_id, name, expires_at_ms, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind, creation_backend_id, start_commit, backup_of) VALUES ($1, $2, $3, $4, $5, 'creating', $6, $7, $8, $9, $10, $11, $12, $13, $14)")
+            .bind(principal.tenant_id.as_str()).bind(input.id.as_str()).bind(repo.id.as_str()).bind(&input.name).bind(input.expires_at_ms).bind(now_ms).bind(principal.actor.identity_id.as_str()).bind(kind_name(principal.actor.kind)).bind(now_ms).bind(principal.actor.identity_id.as_str()).bind(kind_name(principal.actor.kind)).bind(&backend).bind(input.start_commit.as_str()).bind(&input.backup_of).execute(&mut *tx).await.map_err(map_unique)?;
         let row = sqlx::query("SELECT * FROM branches WHERE tenant_id = $1 AND id = $2")
             .bind(principal.tenant_id.as_str())
             .bind(input.id.as_str())
@@ -128,6 +139,51 @@ impl LifecycleStore for PostgresStore {
         rows.iter().map(branch).collect()
     }
 
+    async fn branch_owner(
+        &self,
+        tenant: &TenantId,
+        repo: &RepositoryId,
+        name: &str,
+    ) -> StoreResult<Option<BranchRecord>> {
+        let row = sqlx::query("SELECT * FROM branches WHERE tenant_id = $1 AND repository_id = $2 AND name = $3 AND state IN ('creating', 'active', 'expiring')")
+            .bind(tenant.as_str()).bind(repo.as_str()).bind(name).fetch_optional(&self.readers).await?;
+        row.as_ref().map(branch).transpose()
+    }
+
+    async fn live_backups(
+        &self,
+        tenant: &TenantId,
+        repo: &RepositoryId,
+        original: &str,
+        commit: Option<&ObjectId>,
+        now_ms: i64,
+    ) -> StoreResult<Vec<BranchRecord>> {
+        let rows = sqlx::query("SELECT * FROM branches WHERE tenant_id = $1 AND repository_id = $2 AND backup_of IS NOT NULL AND ARRAY[tenant_id, repository_id, backup_of] = ARRAY[$1, $2, $3::text] AND state = 'active' AND expires_at_ms > $4 AND ($5::text IS NULL OR start_commit = $5) ORDER BY id")
+            .bind(tenant.as_str()).bind(repo.as_str()).bind(original).bind(now_ms)
+            .bind(commit.map(ObjectId::as_str)).fetch_all(&self.readers).await?;
+        rows.iter().map(branch).collect()
+    }
+
+    async fn live_backup_count(
+        &self,
+        tenant: &TenantId,
+        repo: &RepositoryId,
+        identity: &IdentityId,
+        present: &HashSet<String>,
+        now_ms: i64,
+    ) -> StoreResult<(usize, usize)> {
+        let rows: Vec<(String, String, String)> = sqlx::query_as("SELECT name, state, created_by FROM branches WHERE tenant_id = $1 AND repository_id = $2 AND backup_of IS NOT NULL AND state IN ('active', 'creating') AND expires_at_ms > $3")
+            .bind(tenant.as_str()).bind(repo.as_str()).bind(now_ms).fetch_all(&self.readers).await?;
+        let live = || {
+            rows.iter()
+                .filter(|(name, state, _)| state == "creating" || present.contains(name))
+        };
+        Ok((
+            live().count(),
+            live().filter(|(_, _, by)| by == identity.as_str()).count(),
+        ))
+    }
+
     async fn change_branch(
         &self,
         principal: &Principal,
@@ -162,6 +218,12 @@ impl LifecycleStore for PostgresStore {
         .await?
         .ok_or_else(|| request(ErrorCode::NotFound))?;
         let current = branch(&row)?;
+        if current.backup_of.is_some() || current.name.starts_with(BACKUP_PREFIX) {
+            return Err(invalid(
+                "branch_id",
+                "A backup cannot be extended or promoted",
+            ));
+        }
         if current.state == "promoted" && expires_at_ms.is_none() {
             return Ok(current);
         }

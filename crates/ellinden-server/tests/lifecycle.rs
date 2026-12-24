@@ -2754,3 +2754,405 @@ async fn expiry_persists_its_decision_when_the_wall_clock_moves_back() {
         1
     );
 }
+
+#[tokio::test]
+#[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
+async fn restore_retries_keep_the_original_expectation_and_one_undo_ref() {
+    let f = ReconciliationFixture::start().await;
+    f.finish().await;
+    let policy = Policy::new(f.app.clone());
+    let grant = policy
+        .authorize(&GitRequest {
+            path: "reconcile-regression/project.git".into(),
+            operation: GitOperation::Write,
+            headers: vec![(
+                "authorization".into(),
+                format!("Bearer {}", f.token).into_bytes(),
+            )],
+        })
+        .await
+        .unwrap();
+    let write = async |message: &str| {
+        let reply = success(
+            call(
+                &f.app,
+                &f.token,
+                "write_changeset",
+                json!({
+                    "repository_id":f.repo, "message":message,
+                    "changes":[{"action":"put","path":"work","contents":message}]
+                }),
+            )
+            .await,
+        );
+        serde_json::from_value::<ObjectId>(reply["commit_id"].clone()).unwrap()
+    };
+    let list = async || {
+        success(
+            call(
+                &f.app,
+                &f.token,
+                "list_branches",
+                json!({"repository_id":f.repo,"backup_of":"main"}),
+            )
+            .await,
+        )["branches"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    let original = write("original").await;
+    let rewrite = GitCommand {
+        name: "refs/heads/main".into(),
+        old: Some(original.clone()),
+        new: Some(f.base.clone()),
+        force: true,
+    };
+    assert_eq!(
+        policy
+            .pre_receive(&grant.context, &f.new, &[rewrite])
+            .await
+            .unwrap(),
+        [None]
+    );
+    let result = f
+        .backend
+        .update_refs(
+            &f.new,
+            &[RefUpdate {
+                name: "refs/heads/main".into(),
+                expected: RefExpectation::At(original.clone()),
+                new: Some(f.base.clone()),
+            }],
+        )
+        .await
+        .unwrap();
+    assert_eq!(result[0].rejection, None);
+    let replacement = write("replacement").await;
+    let first = &list().await[0];
+    let restore = async |source: &Value, key: &str| {
+        call(
+            &f.app,
+            &f.token,
+            "restore_branch",
+            json!({"repository_id":f.repo,"branch_id":source["branch_id"],"idempotency_key":key}),
+        )
+        .await
+    };
+    f.backend
+        .lose_creation_response
+        .store(true, Ordering::SeqCst);
+    error(restore(first, "retry").await, "backend_unavailable");
+    f.backend.lose_ref_response.store(true, Ordering::SeqCst);
+    error(restore(first, "retry").await, "backend_unavailable");
+    assert_eq!(
+        success(restore(first, "retry").await)["commit_id"],
+        json!(original)
+    );
+    assert!(restore(first, "retry").await.replayed);
+    let both = list().await;
+    assert_eq!(both.len(), 2);
+    let undo = both
+        .iter()
+        .find(|b| b["branch_id"] != first["branch_id"])
+        .unwrap();
+    assert!(
+        f.backend
+            .list_refs(&f.new, &[])
+            .await
+            .unwrap()
+            .refs
+            .iter()
+            .any(|r| r.name == undo["name"] && r.object_id == replacement)
+    );
+
+    // A stale CAS must preserve a commit made after the undo ref was chosen.
+    f.backend.stale_cas_once.store(true, Ordering::SeqCst);
+    let stale = restore(undo, "stale").await;
+    assert_eq!(stale.body["error"]["details"]["expected"], json!(original));
+    error(stale, "ref_conflict");
+    let racing = success(
+        call(
+            &f.app,
+            &f.token,
+            "read_file",
+            json!({"repository_id":f.repo,"path":"racing"}),
+        )
+        .await,
+    );
+    assert_eq!(racing["contents"], "keep concurrent writer");
+
+    f.backend.lose_ref_response.store(true, Ordering::SeqCst);
+    error(restore(undo, "lost").await, "backend_unavailable");
+    let later = write("later").await;
+    let retry = restore(undo, "lost").await;
+    assert_eq!(retry.body["error"]["details"]["actual"], json!(later));
+    error(retry, "ref_conflict");
+    assert_eq!(list().await.len(), 3);
+}
+
+#[tokio::test]
+#[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
+async fn backups_follow_generation_fences_deadlines_and_reclamation() {
+    let server = common::Server::start().await;
+    let metadata = TestMetadata::new().await;
+    let store = metadata.open().await;
+    let clock = Arc::new(TestClock(AtomicI64::new(NOW)));
+    let token = new_token().unwrap();
+    let owner = store
+        .deployment_bootstrap(
+            &Bootstrap {
+                tenant_slug: "safety".into(),
+                human_name: "Operator".into(),
+                token_hash: token_hash(&token).unwrap(),
+                expires_at_ms: NOW + 86_400_000,
+            },
+            NOW,
+        )
+        .await
+        .unwrap();
+    let mut app = App::new(
+        store.clone(),
+        Arc::new(server.backend.clone()),
+        clock.clone(),
+        &[62; 32],
+        server.git.clone(),
+    );
+    app.lifecycle.max_ttl_seconds = 10;
+    app.compaction.drain_ms = 1000;
+    let app = Arc::new(app);
+    let policy = Policy::new(app.clone());
+    let repo = success(call(&app,&token,"create_repository",json!({"name":"project"})).await)["repository_id"].clone();
+    let request = GitRequest {
+        path: "safety/project.git".into(),
+        operation: GitOperation::Write,
+        headers: vec![(
+            "authorization".into(),
+            format!("Bearer {token}").into_bytes(),
+        )],
+    };
+    let old = policy.authorize(&request).await.unwrap();
+    let write = async |branch: &str| {
+        let result = success(
+            call(
+                &app,
+                &token,
+                "write_changeset",
+                json!({"repository_id":repo,"branch":branch,"message":branch,
+            "changes":[{"action":"put","path":"file","contents":branch}]}),
+            )
+            .await,
+        );
+        serde_json::from_value::<ObjectId>(result["commit_id"].clone()).unwrap()
+    };
+    let list = async |name: &str| {
+        success(
+            call(
+                &app,
+                &token,
+                "list_branches",
+                json!({"repository_id":repo,"backup_of":name}),
+            )
+            .await,
+        )["branches"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    let base = write("main").await;
+    let ephemeral = success(
+        call(
+            &app,
+            &token,
+            "create_ephemeral_branch",
+            json!({"repository_id":repo,"name":"short","start_commit":base,"ttl_seconds":3}),
+        )
+        .await,
+    );
+    let short = write("short").await;
+    let work = write("work").await;
+    let delete = |name: &str, oid: &ObjectId| GitCommand {
+        name: format!("refs/heads/{name}"),
+        old: Some(oid.clone()),
+        new: None,
+        force: false,
+    };
+    let land = async |id: &BackendRepositoryId, commands: &[GitCommand]| {
+        for command in commands {
+            let result = server
+                .backend
+                .update_refs(
+                    id,
+                    &[RefUpdate {
+                        name: command.name.clone(),
+                        expected: RefExpectation::At(command.old.clone().unwrap()),
+                        new: None,
+                    }],
+                )
+                .await
+                .unwrap();
+            assert_eq!(result[0].rejection, None);
+        }
+    };
+    let compact = async || {
+        success(
+            call(
+                &app,
+                &token,
+                "request_compaction",
+                json!({"repository_id":repo}),
+            )
+            .await,
+        );
+    };
+    compact().await;
+    app.run_lifecycle_once().await.unwrap();
+    // Prepare has already copied the old refs. Catch-up must copy the backups.
+    let commands = [delete("short", &short), delete("work", &work)];
+    assert_eq!(
+        policy
+            .pre_receive(&old.context, &old.repository, &commands)
+            .await
+            .unwrap(),
+        [None, None]
+    );
+    land(&old.repository, &commands).await;
+    let temporary = &list("short").await[0];
+    assert_eq!(temporary["expires_at"], ephemeral["expires_at"]);
+    let backup = &list("work").await[0];
+    assert_eq!(
+        backup["expires_at"],
+        ellinden_server::service::timestamp(NOW + 10000).unwrap()
+    );
+    let restore = async |b: &Value| {
+        call(
+            &app,
+            &token,
+            "restore_branch",
+            json!({"repository_id":repo,"branch_id":b["branch_id"]}),
+        )
+        .await
+    };
+    app.run_lifecycle_once().await.unwrap();
+    error(restore(backup).await, "repository_busy");
+    assert!(
+        policy
+            .pre_receive(&old.context, &old.repository, &commands)
+            .await
+            .unwrap()
+            .iter()
+            .all(Option::is_some)
+    );
+    for _ in 0..2 {
+        app.run_lifecycle_once().await.unwrap();
+    }
+    let active = policy.authorize(&request).await.unwrap();
+    assert_ne!(old.repository, active.repository);
+    assert_eq!(list("work").await, std::slice::from_ref(backup));
+    // The deleted ephemeral branch is still live, and lasts as long as its backup.
+    assert_eq!(success(restore(temporary).await)["commit_id"], json!(short));
+    let late = write("late").await;
+    let command = [delete("late", &late)];
+    assert!(
+        policy
+            .pre_receive(&old.context, &old.repository, &command)
+            .await
+            .unwrap()[0]
+            .is_some()
+    );
+    assert_eq!(
+        policy
+            .pre_receive(&active.context, &active.repository, &command)
+            .await
+            .unwrap(),
+        [None]
+    );
+    land(&active.repository, &command).await;
+    assert_eq!(list("late").await.len(), 1);
+    // A newer branch that only shares the name must not take over the commits.
+    clock.0.store(NOW + 1, Ordering::SeqCst);
+    success(
+        call(
+            &app,
+            &token,
+            "create_ephemeral_branch",
+            json!({"repository_id":repo,"name":"work","start_commit":base,"ttl_seconds":3}),
+        )
+        .await,
+    );
+    error(restore(backup).await, "invalid_request");
+    let removed = &list("late").await[0];
+    let removal = [GitCommand {
+        name: removed["name"].as_str().unwrap().into(),
+        old: Some(late.clone()),
+        new: None,
+        force: false,
+    }];
+    assert_eq!(
+        policy
+            .pre_receive(&active.context, &active.repository, &removal)
+            .await
+            .unwrap(),
+        [None]
+    );
+    land(&active.repository, &removal).await;
+    error(restore(removed).await, "not_found");
+    clock.0.store(NOW + 3000, Ordering::SeqCst);
+    let hidden = vec![temporary["name"].as_str().unwrap().to_owned()];
+    assert!(
+        policy
+            .visible_refs(&active.context, &active.repository, &hidden)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(list("short").await.is_empty());
+    for _ in 0..4 {
+        app.run_lifecycle_once().await.unwrap();
+    }
+    assert_eq!(list("work").await.len(), 1);
+    clock.0.store(NOW + 10000, Ordering::SeqCst);
+    app.run_lifecycle_once().await.unwrap();
+    for b in [backup, temporary, removed] {
+        let record = success(
+            call(
+                &app,
+                &token,
+                "get_branch",
+                json!({"repository_id":repo,"branch_id":b["branch_id"]}),
+            )
+            .await,
+        );
+        assert_eq!(record["state"], "expired");
+    }
+    compact().await;
+    for _ in 0..4 {
+        app.run_lifecycle_once().await.unwrap();
+    }
+    clock.0.store(NOW + 12000, Ordering::SeqCst);
+    for _ in 0..4 {
+        app.run_lifecycle_once().await.unwrap();
+    }
+    let final_id = policy.authorize(&request).await.unwrap().repository;
+    assert_ne!(active.repository, final_id);
+    assert!(matches!(
+        server.backend.list_refs(&active.repository, &[]).await,
+        Err(BackendError::RepositoryNotFound)
+    ));
+    for commit in [work, short, late] {
+        assert!(matches!(
+            server.backend.read_object(&final_id, &commit).await,
+            Err(BackendError::ObjectNotFound)
+        ));
+    }
+    assert!(server.backend.read_object(&final_id, &base).await.is_ok());
+    let repository: RepositoryId = serde_json::from_value(repo).unwrap();
+    assert_eq!(
+        store
+            .expiry_summary(&owner.tenant_id, &repository)
+            .await
+            .unwrap()
+            .count,
+        0
+    );
+}

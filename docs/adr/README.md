@@ -41,5 +41,6 @@ When a file moves, links to it in accepted ADRs may be updated so that they reso
 | [0033](0033-minimal-container-images.md) | Container images without a distribution | Accepted; amends 0030, 0031 and 0032 |
 | [0034](0034-enroute-0-4-2.md) | Move to Enroute 0.4.2 | Accepted; amends 0006, 0007, 0009, 0013, and 0015 |
 | [0035](0035-first-use-before-preview.md) | Make the first use easy before the preview | Accepted; amends 0011 and 0028 |
+| [0037](0037-recoverable-branches.md) | Keep rewritten and deleted branches recoverable | Accepted; adds policy to 0008 and uses 0009 |
 
 New ADRs use the next number and the sections Status, Date, Context, Decision, and Consequences.

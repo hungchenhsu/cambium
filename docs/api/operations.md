@@ -35,9 +35,10 @@ prefix. Except for `list_commits`, list limits default to 100 and cannot exceed 
 | `diff` | `repository_id`, `from`, `to`, `limit?`, `page_token?` | repo:read |
 | `create_ephemeral_branch` | `repository_id`, `name`, `start_commit`, `ttl_seconds?` (3600) | repo:write |
 | `get_branch` | `repository_id`, `branch_id` | repo:read |
-| `list_branches` | `repository_id`, `limit?`, `page_token?` | repo:read |
+| `list_branches` | `repository_id`, `backup_of?`, `limit?`, `page_token?` | repo:read |
 | `extend_branch` | `repository_id`, `branch_id`, `ttl_seconds` | repo:write |
 | `promote_branch` | `repository_id`, `branch_id` | repo:write |
+| `restore_branch` | `repository_id`, `branch_id` | repo:write |
 | `request_compaction` | `repository_id` | repo:admin |
 | `get_reclamation` | `repository_id`, `compaction_id?`, `limit?`, `page_token?` | repo:read |
 | `create_identity` | `kind` (human or agent), `name`, `owner_id?` (required for agent) | tenant:admin |
@@ -56,6 +57,21 @@ Choose `ttl_seconds` below the parent's remaining lifetime; for example, delegat
 `create_ephemeral_branch` refuses the repository's default branch with
 `invalid_request`: Git does not delete the branch that `HEAD` names, so it could
 not expire.
+
+Backup records include `backup_of`, the original full ref name. Pass a short
+or full branch name as `backup_of` to `list_branches` to see only its live
+backups. Without this filter the list includes lifecycle history, even after a
+backup ref was deleted. Backups cannot be extended or promoted.
+
+`restore_branch` takes the backup's ID. It returns the original branch `name`
+and restored `commit_id`. It creates a missing branch and protects a replaced
+tip under the [backup rules](../branch-lifecycle.md#recover-a-rewritten-or-deleted-branch).
+Only a person may rewrite the default branch. A missing or expired backup returns
+`not_found`. An ephemeral branch created under the name after the backup
+returns `invalid_request`. A fence, or no room for another backup, returns
+`repository_busy`. If another writer moves the branch, expect `ref_conflict`
+unless it already points at the requested commit. A retry can also return it when
+the restore succeeded and someone then added commits.
 
 ## Write and read
 

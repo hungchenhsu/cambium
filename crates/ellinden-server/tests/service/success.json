@@ -379,6 +379,12 @@
       "updated_at": "2027-01-15T08:00:00Z"
     }
   ],
+  "restore_branch": [
+    {
+      "commit_id": "8249d963f83efd324b5c83af860464bb99cd7224",
+      "name": "refs/heads/main"
+    }
+  ],
   "revoke_token": [
     {
       "revoked": true,
