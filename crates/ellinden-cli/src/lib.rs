@@ -60,7 +60,7 @@ enum Command {
         #[arg(long)]
         idempotency_key: Option<String>,
     },
-    /// List the server's operations and their input schemas.
+    /// List the operations that the token may call, with their input schemas.
     Operations,
 }
 

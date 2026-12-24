@@ -34,12 +34,16 @@ Two workflows do the work:
    it did not create.
 
 To rehearse, copy the repository to a public scratch repository with the same
-settings, change `REPOSITORY`, `IMAGE_ELLINDEN` and `IMAGE_ENROUTE` in both
-workflows, and follow this page there. **With the image names unchanged, the
-rehearsal would publish to the real packages.** The first rehearsal was on
-2026-12-23 at commit `863cbef`: every step passed, a run without the
-environment and a second run for the same version were refused, and the
-published release was verified and started on amd64 and arm64.
+settings. Change `REPOSITORY`, `IMAGE_ELLINDEN` and `IMAGE_ENROUTE` in both
+workflows, replace the repository name in `release/preview-notes.md`, say in the
+notes and the README that it is a rehearsal, and follow this page there. **With the
+image names unchanged, the rehearsal would publish to the real packages.** Leave out the other workflows,
+and if the scratch repository already has the version, set the next one there.
+
+The last rehearsal was on 2026-12-24, with the files of commit `f2263cd` under the
+version `0.1.0-pre-alpha.2`. Every step passed, a second run for the same version was
+refused, and the published release was verified and started on amd64 and arm64.
+The first, on 2026-12-23 at `863cbef`, also refused a run without the environment.
 
 ## Publish a preview
 
@@ -119,8 +123,8 @@ gh api $R/actions/permissions/workflow
 ```
 
 The environment, the tag rulesets and immutable releases were set on 2026-12-23,
-and all of these settings were read back that day. The same rulesets were tried the same
-day on a scratch repository with immutable releases: a workflow's token could
+and these settings were last read back on 2026-12-24. The same rulesets were tried on
+2026-12-23 on a scratch repository with immutable releases: a workflow's token could
 create a draft release, but neither a `v*` tag nor a published release. After the
 owner published the draft, its tag could not be moved or deleted, and its assets
 could not be changed.

@@ -3,7 +3,7 @@
 Ellinden's state has two parts that must be backed up **together**: the metadata
 store and the storage backend. The metadata store maps tenant and repository
 names to backend repository IDs and generations ([ADR-0010](adr/0010-metadata-store.md)),
-and also holds the deployment keys. A backup of one part without the other
+and the deployment keys are kept beside it. A backup of one part without the other
 cannot be restored.
 
 This procedure takes a **cold** backup of the local compose deployment
@@ -13,8 +13,8 @@ supported yet. A deployment that keeps Enroute's objects in a bucket is not
 covered, and the script must not be run on one
 ([object storage](object-storage.md#backup)). The compose deployment uses SQLite; a deployment that keeps its
 metadata in Postgres must back up that database with Postgres tools, stopped at
-the same point as the backend, together with the deployment directory's keys
-and `postgres-url` file.
+the same point as the backend, together with the whole deployment directory:
+its keys, `ellinden.toml` and `postgres-url`.
 
 ## What is backed up
 
@@ -30,6 +30,10 @@ The archives contain every repository's source code and the deployment's private
 keys. Store them encrypted, with access limited like the deployment itself.
 
 ## Back up
+
+If the deployment runs a [published preview](quickstart.md#use-a-published-preview), set
+`COMPOSE_FILE` in the shell first, here and for a restore. Without it, the script starts
+the services again from `compose.yaml`, with images built from source.
 
 ```sh
 python3 scripts/compose_backup.py backup ~/ellinden-backups/2026-11-10
@@ -49,6 +53,10 @@ killed if it does not exit in time. Either way both services have stopped
 before archiving begins, so the two archives describe the same moment.
 
 ## Restore
+
+Restore with the same Ellinden and Enroute versions that made the backup, and note them
+with it: the manifest does not record them. Enroute refuses to start on data in another
+version's storage format ([ADR-0034](adr/0034-enroute-0-4-2.md)).
 
 A restore writes only into empty volumes, so it never mixes a backup into
 existing state. To replace a deployment, remove it deliberately first. This
