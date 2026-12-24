@@ -37,8 +37,10 @@ Each project above covers some of these pieces. Ellinden's aim is to combine the
 | Authentication, tenant isolation, scoped short-lived tokens | Ellinden, Phase 1a |
 | Human and agent identity fields | Ellinden, Phase 1a (enforced in Phase 3) |
 | Provenance | Ellinden, Phase 1b |
+| Partial file edits, merges with conflicts as data, and commit lists, without a checkout | Ellinden, Phase 1b |
+| Protected default branch, and backups of rewritten or deleted branches | Ellinden, Phase 1b |
 | Ephemeral branches with a TTL, cleanup, and storage reclamation | Ellinden, Phase 1a |
 | Agent API and MCP server, idempotent writes, structured errors | Ellinden, Phase 1a |
-| Server-side log, path history, blame, and search | Ellinden's derived-data index, Phase 2 |
+| Indexed log, path history, blame, and search | Ellinden's derived-data index, Phase 2 |
 | Review and merge policy | Ellinden, Phase 3 |
 | Git protocol, object storage, durability | The storage backend (Enroute first) |

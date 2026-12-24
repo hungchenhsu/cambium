@@ -27,6 +27,18 @@ runs the published images by digest instead.
 
 Already running a forge? See how to [hand agent commits to Gitea for human review](docs/gitea-handoff.md).
 
+## What agents can do
+
+- **Connect with one command.** An agent sees only the tools that its token may call.
+- **Change part of a file.** Send the lines to replace, not the whole file. The answer gives the file sizes before and after, so a file that was cut short stands out.
+- **Merge without a checkout.** Conflicts come back as data that the agent can resolve in its next call. A dry run shows the result first.
+- **Recover from a bad push.** Agents cannot rewrite or delete the default branch. When a push rewrites or deletes another branch, the old commit is kept for up to seven days and can be restored.
+- **Read the history.** List commits, also for one file or directory, without a clone.
+- **Retry safely.** A repeated write with the same key does not land twice.
+- **Experiment and leave nothing behind.** Short-lived branches expire, and their storage is reclaimed.
+
+Every operation is described in the [API contract](docs/api/operations.md).
+
 ## Why Ellinden
 
 AI coding agents create repositories, branches, and commits faster than git hosting was built to handle. Two kinds of open-source servers exist today, and each covers part of what agent fleets need:
