@@ -40,7 +40,8 @@ control. Objects reachable through retained branches, tags, or rescue refs remai
 
 Before Git deletes a branch or replaces its tip with a commit that omits it,
 Ellinden saves the old tip under `refs/ellinden-backup/<branch ID>`. It skips
-commits still on the default branch and live duplicates for the same branch.
+commits still on the default branch, unless a push may be about to rewrite that
+branch, and live duplicates for the same branch.
 Only people can rewrite the default branch, move or delete an existing tag, or
 rewrite or delete another ref outside `refs/heads/`. Those refs have no backups.
 

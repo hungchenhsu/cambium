@@ -27,7 +27,7 @@ pub(crate) const MAX_BACKUPS: usize = 2000;
 /// A live backup of the same commit counts only while it lasts almost as long as a new one:
 /// a tenth of the time less, and never more than this.
 const REUSE_MS: i64 = 3600 * 1000;
-/// Longer than a push can take to land after its hook has allowed it.
+/// How long a push that its hook has allowed is expected to need at most to land.
 const PENDING_MS: i64 = 10 * 60 * 1000;
 
 #[derive(Serialize, Deserialize)]

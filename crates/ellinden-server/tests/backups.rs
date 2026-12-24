@@ -391,7 +391,9 @@ async fn only_commands_needing_a_new_backup_consume_capacity() {
             .await
             .status
     };
-    assert_eq!(restore(&older[0]).await, 400);
+    for backup in &older {
+        assert_eq!(restore(backup).await, 400);
+    }
     assert_eq!(judge(&commands[..1]).await, [None]);
     backend.0.lock().unwrap().remove(&commands[0].name);
     let all = list().await;

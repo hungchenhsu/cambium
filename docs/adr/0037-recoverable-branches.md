@@ -85,8 +85,8 @@ the backed-up commit again, creating it if it is gone.
 
 A separate journal of ref changes would need its own table, retention, protection from
 compaction, and operations. An ephemeral branch already has a durable creation receipt,
-survives compaction, expires, and is reclaimed. The original name needs one nullable
-column. ADR-0022 plans a history of who pushed what. That is a record of events and
+survives compaction, expires, and is reclaimed. A few nullable
+columns record what it backs up. ADR-0022 plans a history of who pushed what. That is a record of events and
 keeps no objects alive, so it does not replace a backup.
 
 ## Consequences
