@@ -22,8 +22,13 @@ pub fn document() -> Value {
         let input = hoist_definitions(tool["inputSchema"].clone(), &mut schemas);
         let schema_name = pascal_case(name) + "Input";
         insert_unique(&mut schemas, schema_name.clone(), input);
-        let output_name = pascal_case(name) + "Response";
-        let output = hoist_definitions(crate::responses::schema_for_operation(name), &mut schemas);
+        // Operations that return the same body share one schema.
+        let output = crate::responses::schema_for_operation(name);
+        let output_name = output["title"]
+            .as_str()
+            .expect("response types are named")
+            .to_owned();
+        let output = hoist_definitions(output, &mut schemas);
         insert_unique(&mut schemas, output_name.clone(), output);
         let mut parameters = Vec::new();
         if !read_only {
@@ -51,7 +56,7 @@ pub fn document() -> Value {
         "info": {
             "title": "Ellinden API",
             "version": "v1",
-            "description": "JSON operations over HTTPS (ADR-0012). Every request is authenticated with a Bearer token that selects the tenant. Unknown request fields fail with invalid_request. In responses, absent values are omitted, never null. Clients must ignore unknown response fields. Machine output is English and never depends on locale."
+            "description": "JSON operations over HTTPS (ADR-0012). Every request is authenticated with a Bearer token that selects the tenant. Unknown request fields fail with invalid_request. In responses, absent values are omitted, never null. Clients must ignore unknown response fields, and accept unknown values of response enums: both can be added within v1. Machine output is English and never depends on locale."
         },
         "servers": [{"url": "http://127.0.0.1:8080", "description": "Local development listener"}],
         "security": [{"bearer": []}],
@@ -379,9 +384,39 @@ mod tests {
     }
 
     #[test]
+    fn integers_and_times_have_registered_formats() {
+        fn walk(value: &Value, times: &mut usize) {
+            if let Some(object) = value.as_object() {
+                assert_ne!(object.get("format"), Some(&json!("uint")));
+                for (name, field) in object
+                    .get("properties")
+                    .and_then(Value::as_object)
+                    .into_iter()
+                    .flatten()
+                {
+                    if crate::responses::is_time(name) {
+                        assert_eq!(field["type"], "string", "{name}");
+                        assert_eq!(field["format"], "date-time", "{name}");
+                        *times += 1;
+                    }
+                }
+                object.values().for_each(|value| walk(value, times));
+            }
+            value
+                .as_array()
+                .into_iter()
+                .flatten()
+                .for_each(|value| walk(value, times));
+        }
+        let mut times = 0;
+        walk(&document(), &mut times);
+        assert!(times > 10, "{times}");
+    }
+
+    #[test]
     fn file_schema_types_both_names_of_each_exclusive_pair() {
         let document = document();
-        let schema = &document["components"]["schemas"]["ReadFileResponse"];
+        let schema = &document["components"]["schemas"]["FileBody"];
         for key in ["path", "path_b64", "contents", "contents_b64"] {
             assert_eq!(schema["properties"][key]["type"], "string", "{key}");
         }

@@ -170,10 +170,10 @@ pub(crate) struct ChangedFile {
     #[serde(flatten)]
     pub path: Path,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "usize")]
+    #[schemars(with = "u64")]
     pub size: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "usize")]
+    #[schemars(with = "u64")]
     pub previous_size: Option<usize>,
 }
 
@@ -307,6 +307,7 @@ pub(crate) struct CompactionBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "String")]
     pub completed_at: Option<String>,
+    #[schemars(with = "u64")]
     pub conflict_count: usize,
     pub conflicts: Vec<Conflict>,
     pub conflicts_truncated: bool,
@@ -315,6 +316,7 @@ pub(crate) struct CompactionBody {
     pub next_page_token: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "String")]
+    /// The error code of the last failed attempt, while the compaction is still running.
     pub last_error: Option<String>,
 }
 
@@ -337,7 +339,29 @@ fn schema<T: JsonSchema>() -> Value {
     let generator = SchemaSettings::draft2020_12()
         .for_serialize()
         .into_generator();
-    json!(generator.into_root_schema_for::<T>())
+    let mut schema = json!(generator.into_root_schema_for::<T>());
+    mark_times(&mut schema);
+    schema
+}
+
+/// Every time in a response is a string in RFC 3339 format, in a field named like this.
+pub(crate) fn is_time(field: &str) -> bool {
+    field == "time" || field.ends_with("_at")
+}
+
+fn mark_times(schema: &mut Value) {
+    match schema {
+        Value::Object(object) => {
+            if let Some(Value::Object(fields)) = object.get_mut("properties") {
+                for (_, field) in fields.iter_mut().filter(|(name, _)| is_time(name)) {
+                    field["format"] = json!("date-time");
+                }
+            }
+            object.values_mut().for_each(mark_times);
+        }
+        Value::Array(items) => items.iter_mut().for_each(mark_times),
+        _ => {}
+    }
 }
 
 pub(crate) fn schema_for_operation(name: &str) -> Value {

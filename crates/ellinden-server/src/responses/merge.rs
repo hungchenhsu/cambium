@@ -54,6 +54,7 @@ pub(crate) struct MergeBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "ObjectId")]
     pub commit_id: Option<ObjectId>,
+    #[schemars(with = "u64")]
     pub conflict_count: usize,
     #[schemars(length(max = 100))]
     pub conflicts: Vec<MergeConflict>,

@@ -234,15 +234,18 @@
             "$ref": "#/components/schemas/BranchId"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by": {
             "$ref": "#/components/schemas/Actor"
           },
           "expires_at": {
+            "format": "date-time",
             "type": "string"
           },
           "last_activity_at": {
+            "format": "date-time",
             "type": "string"
           },
           "name": {
@@ -268,6 +271,27 @@
       "BranchId": {
         "type": "string"
       },
+      "BranchList": {
+        "properties": {
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/BranchBody"
+            },
+            "type": "array"
+          },
+          "next_page_token": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "branches",
+          "truncated"
+        ],
+        "type": "object"
+      },
       "ChangedFile": {
         "oneOf": [
           {
@@ -290,16 +314,58 @@
             "type": "string"
           },
           "previous_size": {
-            "format": "uint",
+            "format": "uint64",
             "minimum": 0,
             "type": "integer"
           },
           "size": {
-            "format": "uint",
+            "format": "uint64",
             "minimum": 0,
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "ChangesetBody": {
+        "properties": {
+          "commit_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedFile"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "files_truncated": {
+            "type": "boolean"
+          },
+          "parent_commit_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "path_collision_check_complete": {
+            "type": "boolean"
+          },
+          "provenance_recorded": {
+            "type": "boolean"
+          },
+          "tree_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "commit_id",
+          "tree_id",
+          "provenance_recorded",
+          "path_collision_check_complete"
+        ],
         "type": "object"
       },
       "Claims": {
@@ -362,6 +428,7 @@
             "type": "string"
           },
           "time": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -372,16 +439,42 @@
         ],
         "type": "object"
       },
+      "CommitsBody": {
+        "properties": {
+          "commits": {
+            "items": {
+              "$ref": "#/components/schemas/CommitEntry"
+            },
+            "type": "array"
+          },
+          "next_page_token": {
+            "type": "string"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "commits",
+          "revision",
+          "truncated"
+        ],
+        "type": "object"
+      },
       "CompactionBody": {
         "properties": {
           "compaction_id": {
             "$ref": "#/components/schemas/CompactionId"
           },
           "completed_at": {
+            "format": "date-time",
             "type": "string"
           },
           "conflict_count": {
-            "format": "uint",
+            "format": "uint64",
             "minimum": 0,
             "type": "integer"
           },
@@ -395,9 +488,11 @@
             "type": "boolean"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "last_error": {
+            "description": "The error code of the last failed attempt, while the compaction is still running.",
             "type": "string"
           },
           "new_generation": {
@@ -418,6 +513,7 @@
             "type": "string"
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -528,46 +624,6 @@
         ],
         "type": "object"
       },
-      "CreateEphemeralBranchResponse": {
-        "properties": {
-          "backup_of": {
-            "type": "string"
-          },
-          "branch_id": {
-            "$ref": "#/components/schemas/BranchId"
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "created_by": {
-            "$ref": "#/components/schemas/Actor"
-          },
-          "expires_at": {
-            "type": "string"
-          },
-          "last_activity_at": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "repository_id": {
-            "$ref": "#/components/schemas/RepositoryId"
-          },
-          "state": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "branch_id",
-          "repository_id",
-          "name",
-          "state",
-          "created_at",
-          "created_by"
-        ],
-        "type": "object"
-      },
       "CreateIdentityInput": {
         "additionalProperties": false,
         "properties": {
@@ -601,39 +657,6 @@
         ],
         "type": "object"
       },
-      "CreateIdentityResponse": {
-        "properties": {
-          "created_at": {
-            "type": "string"
-          },
-          "created_by": {
-            "$ref": "#/components/schemas/Actor"
-          },
-          "disabled_at": {
-            "type": "string"
-          },
-          "identity_id": {
-            "$ref": "#/components/schemas/IdentityId"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/IdentityKind"
-          },
-          "name": {
-            "type": "string"
-          },
-          "owner_id": {
-            "$ref": "#/components/schemas/IdentityId"
-          }
-        },
-        "required": [
-          "identity_id",
-          "kind",
-          "name",
-          "created_at",
-          "created_by"
-        ],
-        "type": "object"
-      },
       "CreateRepositoryInput": {
         "additionalProperties": false,
         "properties": {
@@ -657,41 +680,6 @@
         ],
         "type": "object"
       },
-      "CreateRepositoryResponse": {
-        "properties": {
-          "created_at": {
-            "type": "string"
-          },
-          "created_by": {
-            "$ref": "#/components/schemas/Actor"
-          },
-          "default_branch": {
-            "type": "string"
-          },
-          "git_url": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "repository_id": {
-            "$ref": "#/components/schemas/RepositoryId"
-          },
-          "state": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "repository_id",
-          "name",
-          "default_branch",
-          "state",
-          "created_at",
-          "created_by",
-          "git_url"
-        ],
-        "type": "object"
-      },
       "DeleteRepositoryInput": {
         "additionalProperties": false,
         "properties": {
@@ -711,7 +699,7 @@
         ],
         "type": "object"
       },
-      "DeleteRepositoryResponse": {
+      "DeletedRepository": {
         "properties": {
           "deleted": {
             "type": "boolean"
@@ -723,6 +711,35 @@
         "required": [
           "deleted",
           "repository_id"
+        ],
+        "type": "object"
+      },
+      "DiffBody": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/DiffEntry"
+            },
+            "type": "array"
+          },
+          "from": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "next_page_token": {
+            "type": "string"
+          },
+          "to": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entries",
+          "from",
+          "to",
+          "truncated"
         ],
         "type": "object"
       },
@@ -795,35 +812,6 @@
         ],
         "type": "object"
       },
-      "DiffResponse": {
-        "properties": {
-          "entries": {
-            "items": {
-              "$ref": "#/components/schemas/DiffEntry"
-            },
-            "type": "array"
-          },
-          "from": {
-            "$ref": "#/components/schemas/ObjectId"
-          },
-          "next_page_token": {
-            "type": "string"
-          },
-          "to": {
-            "$ref": "#/components/schemas/ObjectId"
-          },
-          "truncated": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "entries",
-          "from",
-          "to",
-          "truncated"
-        ],
-        "type": "object"
-      },
       "DisableIdentityInput": {
         "additionalProperties": false,
         "properties": {
@@ -843,7 +831,7 @@
         ],
         "type": "object"
       },
-      "DisableIdentityResponse": {
+      "DisabledIdentity": {
         "properties": {
           "disabled": {
             "type": "boolean"
@@ -1546,43 +1534,66 @@
         ],
         "type": "object"
       },
-      "ExtendBranchResponse": {
+      "FileBody": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "required": [
+                  "path"
+                ]
+              },
+              {
+                "required": [
+                  "path_b64"
+                ]
+              }
+            ]
+          },
+          {
+            "oneOf": [
+              {
+                "required": [
+                  "contents"
+                ]
+              },
+              {
+                "required": [
+                  "contents_b64"
+                ]
+              }
+            ]
+          }
+        ],
         "properties": {
-          "backup_of": {
+          "contents": {
             "type": "string"
           },
-          "branch_id": {
-            "$ref": "#/components/schemas/BranchId"
-          },
-          "created_at": {
+          "contents_b64": {
+            "contentEncoding": "base64",
             "type": "string"
           },
-          "created_by": {
-            "$ref": "#/components/schemas/Actor"
-          },
-          "expires_at": {
+          "mode": {
             "type": "string"
           },
-          "last_activity_at": {
+          "object_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "path": {
             "type": "string"
           },
-          "name": {
+          "path_b64": {
+            "contentEncoding": "base64",
             "type": "string"
           },
-          "repository_id": {
-            "$ref": "#/components/schemas/RepositoryId"
-          },
-          "state": {
-            "type": "string"
+          "revision": {
+            "$ref": "#/components/schemas/ObjectId"
           }
         },
         "required": [
-          "branch_id",
-          "repository_id",
-          "name",
-          "state",
-          "created_at",
-          "created_by"
+          "object_id",
+          "mode",
+          "revision"
         ],
         "type": "object"
       },
@@ -1732,46 +1743,6 @@
         ],
         "type": "object"
       },
-      "GetBranchResponse": {
-        "properties": {
-          "backup_of": {
-            "type": "string"
-          },
-          "branch_id": {
-            "$ref": "#/components/schemas/BranchId"
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "created_by": {
-            "$ref": "#/components/schemas/Actor"
-          },
-          "expires_at": {
-            "type": "string"
-          },
-          "last_activity_at": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "repository_id": {
-            "$ref": "#/components/schemas/RepositoryId"
-          },
-          "state": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "branch_id",
-          "repository_id",
-          "name",
-          "state",
-          "created_at",
-          "created_by"
-        ],
-        "type": "object"
-      },
       "GetCommitProvenanceInput": {
         "additionalProperties": false,
         "properties": {
@@ -1795,29 +1766,6 @@
         ],
         "type": "object"
       },
-      "GetCommitProvenanceResponse": {
-        "properties": {
-          "claims": {
-            "$ref": "#/components/schemas/Claims"
-          },
-          "commit_id": {
-            "$ref": "#/components/schemas/ObjectId"
-          },
-          "recorded_at": {
-            "type": "string"
-          },
-          "recorded_by": {
-            "$ref": "#/components/schemas/Actor"
-          }
-        },
-        "required": [
-          "commit_id",
-          "recorded_at",
-          "recorded_by",
-          "claims"
-        ],
-        "type": "object"
-      },
       "GetIdentityInput": {
         "additionalProperties": false,
         "properties": {
@@ -1834,39 +1782,6 @@
         },
         "required": [
           "identity_id"
-        ],
-        "type": "object"
-      },
-      "GetIdentityResponse": {
-        "properties": {
-          "created_at": {
-            "type": "string"
-          },
-          "created_by": {
-            "$ref": "#/components/schemas/Actor"
-          },
-          "disabled_at": {
-            "type": "string"
-          },
-          "identity_id": {
-            "$ref": "#/components/schemas/IdentityId"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/IdentityKind"
-          },
-          "name": {
-            "type": "string"
-          },
-          "owner_id": {
-            "$ref": "#/components/schemas/IdentityId"
-          }
-        },
-        "required": [
-          "identity_id",
-          "kind",
-          "name",
-          "created_at",
-          "created_by"
         ],
         "type": "object"
       },
@@ -1911,41 +1826,6 @@
         ],
         "type": "object"
       },
-      "GetReclamationResponse": {
-        "properties": {
-          "active_generation": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "compaction": {
-            "$ref": "#/components/schemas/CompactionBody"
-          },
-          "fenced": {
-            "type": "boolean"
-          },
-          "oldest_expiry_at": {
-            "type": "string"
-          },
-          "overdue": {
-            "type": "boolean"
-          },
-          "repository_id": {
-            "$ref": "#/components/schemas/RepositoryId"
-          },
-          "unreclaimed_expiries": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "repository_id",
-          "active_generation",
-          "fenced",
-          "unreclaimed_expiries",
-          "overdue"
-        ],
-        "type": "object"
-      },
       "GetRepositoryInput": {
         "additionalProperties": false,
         "properties": {
@@ -1965,41 +1845,6 @@
         ],
         "type": "object"
       },
-      "GetRepositoryResponse": {
-        "properties": {
-          "created_at": {
-            "type": "string"
-          },
-          "created_by": {
-            "$ref": "#/components/schemas/Actor"
-          },
-          "default_branch": {
-            "type": "string"
-          },
-          "git_url": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "repository_id": {
-            "$ref": "#/components/schemas/RepositoryId"
-          },
-          "state": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "repository_id",
-          "name",
-          "default_branch",
-          "state",
-          "created_at",
-          "created_by",
-          "git_url"
-        ],
-        "type": "object"
-      },
       "GitIdentity": {
         "additionalProperties": false,
         "properties": {
@@ -2010,6 +1855,7 @@
             "type": "string"
           },
           "time": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -2017,6 +1863,41 @@
           "name",
           "email",
           "time"
+        ],
+        "type": "object"
+      },
+      "IdentityBody": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "disabled_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "identity_id": {
+            "$ref": "#/components/schemas/IdentityId"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IdentityKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner_id": {
+            "$ref": "#/components/schemas/IdentityId"
+          }
+        },
+        "required": [
+          "identity_id",
+          "kind",
+          "name",
+          "created_at",
+          "created_by"
         ],
         "type": "object"
       },
@@ -2066,27 +1947,6 @@
         },
         "required": [
           "repository_id"
-        ],
-        "type": "object"
-      },
-      "ListBranchesResponse": {
-        "properties": {
-          "branches": {
-            "items": {
-              "$ref": "#/components/schemas/BranchBody"
-            },
-            "type": "array"
-          },
-          "next_page_token": {
-            "type": "string"
-          },
-          "truncated": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "branches",
-          "truncated"
         ],
         "type": "object"
       },
@@ -2144,31 +2004,6 @@
         ],
         "type": "object"
       },
-      "ListCommitsResponse": {
-        "properties": {
-          "commits": {
-            "items": {
-              "$ref": "#/components/schemas/CommitEntry"
-            },
-            "type": "array"
-          },
-          "next_page_token": {
-            "type": "string"
-          },
-          "revision": {
-            "$ref": "#/components/schemas/ObjectId"
-          },
-          "truncated": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "commits",
-          "revision",
-          "truncated"
-        ],
-        "type": "object"
-      },
       "ListRepositoriesInput": {
         "additionalProperties": false,
         "properties": {
@@ -2192,27 +2027,6 @@
             ]
           }
         },
-        "type": "object"
-      },
-      "ListRepositoriesResponse": {
-        "properties": {
-          "next_page_token": {
-            "type": "string"
-          },
-          "repositories": {
-            "items": {
-              "$ref": "#/components/schemas/RepositoryBody"
-            },
-            "type": "array"
-          },
-          "truncated": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "repositories",
-          "truncated"
-        ],
         "type": "object"
       },
       "ListTreeInput": {
@@ -2254,22 +2068,48 @@
         ],
         "type": "object"
       },
-      "ListTreeResponse": {
+      "MergeBody": {
         "properties": {
-          "entries": {
+          "commit_id": {
+            "$ref": "#/components/schemas/ObjectId",
+            "description": "The target after the operation. Omitted for dry runs."
+          },
+          "conflict_count": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "conflicts": {
             "items": {
-              "$ref": "#/components/schemas/Entry"
+              "$ref": "#/components/schemas/MergeConflict"
             },
+            "maxItems": 100,
             "type": "array"
           },
-          "next_page_token": {
-            "type": "string"
+          "line_merged": {
+            "items": {
+              "$ref": "#/components/schemas/Path"
+            },
+            "maxItems": 100,
+            "type": "array"
           },
-          "revision": {
+          "merge_base_id": {
             "$ref": "#/components/schemas/ObjectId"
           },
-          "truncated": {
+          "path_collision_check_complete": {
             "type": "boolean"
+          },
+          "provenance_recorded": {
+            "type": "boolean"
+          },
+          "source_commit_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MergeStatus"
+          },
+          "target_commit_id": {
+            "$ref": "#/components/schemas/ObjectId"
           },
           "warnings": {
             "items": {
@@ -2279,9 +2119,13 @@
           }
         },
         "required": [
-          "entries",
-          "revision",
-          "truncated"
+          "status",
+          "source_commit_id",
+          "target_commit_id",
+          "merge_base_id",
+          "conflict_count",
+          "conflicts",
+          "line_merged"
         ],
         "type": "object"
       },
@@ -2389,67 +2233,6 @@
         },
         "type": "object"
       },
-      "MergeBranchResponse": {
-        "properties": {
-          "commit_id": {
-            "$ref": "#/components/schemas/ObjectId",
-            "description": "The target after the operation. Omitted for dry runs."
-          },
-          "conflict_count": {
-            "format": "uint",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "conflicts": {
-            "items": {
-              "$ref": "#/components/schemas/MergeConflict"
-            },
-            "maxItems": 100,
-            "type": "array"
-          },
-          "line_merged": {
-            "items": {
-              "$ref": "#/components/schemas/Path"
-            },
-            "maxItems": 100,
-            "type": "array"
-          },
-          "merge_base_id": {
-            "$ref": "#/components/schemas/ObjectId"
-          },
-          "path_collision_check_complete": {
-            "type": "boolean"
-          },
-          "provenance_recorded": {
-            "type": "boolean"
-          },
-          "source_commit_id": {
-            "$ref": "#/components/schemas/ObjectId"
-          },
-          "status": {
-            "$ref": "#/components/schemas/MergeStatus"
-          },
-          "target_commit_id": {
-            "$ref": "#/components/schemas/ObjectId"
-          },
-          "warnings": {
-            "items": {
-              "$ref": "#/components/schemas/Warning"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "status",
-          "source_commit_id",
-          "target_commit_id",
-          "merge_base_id",
-          "conflict_count",
-          "conflicts",
-          "line_merged"
-        ],
-        "type": "object"
-      },
       "MergeConflict": {
         "oneOf": [
           {
@@ -2545,43 +2328,6 @@
         ],
         "type": "object"
       },
-      "MintTokenResponse": {
-        "properties": {
-          "expires_at": {
-            "type": "string"
-          },
-          "identity_id": {
-            "$ref": "#/components/schemas/IdentityId"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/IdentityKind"
-          },
-          "repositories": {
-            "items": {
-              "$ref": "#/components/schemas/RepositoryId"
-            },
-            "type": "array"
-          },
-          "scope": {
-            "$ref": "#/components/schemas/Scope"
-          },
-          "token": {
-            "type": "string"
-          },
-          "token_id": {
-            "$ref": "#/components/schemas/TokenId"
-          }
-        },
-        "required": [
-          "token_id",
-          "identity_id",
-          "kind",
-          "scope",
-          "expires_at",
-          "token"
-        ],
-        "type": "object"
-      },
       "ObjectId": {
         "description": "SHA-1 at the current protocol version. Never accepts abbreviated hashes.",
         "type": "string"
@@ -2633,46 +2379,6 @@
         ],
         "type": "object"
       },
-      "PromoteBranchResponse": {
-        "properties": {
-          "backup_of": {
-            "type": "string"
-          },
-          "branch_id": {
-            "$ref": "#/components/schemas/BranchId"
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "created_by": {
-            "$ref": "#/components/schemas/Actor"
-          },
-          "expires_at": {
-            "type": "string"
-          },
-          "last_activity_at": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "repository_id": {
-            "$ref": "#/components/schemas/RepositoryId"
-          },
-          "state": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "branch_id",
-          "repository_id",
-          "name",
-          "state",
-          "created_at",
-          "created_by"
-        ],
-        "type": "object"
-      },
       "Provenance": {
         "additionalProperties": false,
         "description": "Unverified claims about how a change was produced (ADR-0018).",
@@ -2692,6 +2398,30 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "ProvenanceBody": {
+        "properties": {
+          "claims": {
+            "$ref": "#/components/schemas/Claims"
+          },
+          "commit_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recorded_by": {
+            "$ref": "#/components/schemas/Actor"
+          }
+        },
+        "required": [
+          "commit_id",
+          "recorded_at",
+          "recorded_by",
+          "claims"
+        ],
         "type": "object"
       },
       "PublicIdentityKind": {
@@ -2741,72 +2471,46 @@
         ],
         "type": "object"
       },
-      "ReadFileResponse": {
-        "allOf": [
-          {
-            "oneOf": [
-              {
-                "required": [
-                  "path"
-                ]
-              },
-              {
-                "required": [
-                  "path_b64"
-                ]
-              }
-            ]
-          },
-          {
-            "oneOf": [
-              {
-                "required": [
-                  "contents"
-                ]
-              },
-              {
-                "required": [
-                  "contents_b64"
-                ]
-              }
-            ]
-          }
-        ],
+      "ReclamationBody": {
         "properties": {
-          "contents": {
+          "active_generation": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "compaction": {
+            "$ref": "#/components/schemas/CompactionBody"
+          },
+          "fenced": {
+            "type": "boolean"
+          },
+          "oldest_expiry_at": {
+            "format": "date-time",
             "type": "string"
           },
-          "contents_b64": {
-            "contentEncoding": "base64",
-            "type": "string"
+          "overdue": {
+            "type": "boolean"
           },
-          "mode": {
-            "type": "string"
+          "repository_id": {
+            "$ref": "#/components/schemas/RepositoryId"
           },
-          "object_id": {
-            "$ref": "#/components/schemas/ObjectId"
-          },
-          "path": {
-            "type": "string"
-          },
-          "path_b64": {
-            "contentEncoding": "base64",
-            "type": "string"
-          },
-          "revision": {
-            "$ref": "#/components/schemas/ObjectId"
+          "unreclaimed_expiries": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
-          "object_id",
-          "mode",
-          "revision"
+          "repository_id",
+          "active_generation",
+          "fenced",
+          "unreclaimed_expiries",
+          "overdue"
         ],
         "type": "object"
       },
       "RepositoryBody": {
         "properties": {
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by": {
@@ -2842,6 +2546,27 @@
       "RepositoryId": {
         "type": "string"
       },
+      "RepositoryList": {
+        "properties": {
+          "next_page_token": {
+            "type": "string"
+          },
+          "repositories": {
+            "items": {
+              "$ref": "#/components/schemas/RepositoryBody"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "repositories",
+          "truncated"
+        ],
+        "type": "object"
+      },
       "RequestCompactionInput": {
         "additionalProperties": false,
         "properties": {
@@ -2858,69 +2583,6 @@
         },
         "required": [
           "repository_id"
-        ],
-        "type": "object"
-      },
-      "RequestCompactionResponse": {
-        "properties": {
-          "compaction_id": {
-            "$ref": "#/components/schemas/CompactionId"
-          },
-          "completed_at": {
-            "type": "string"
-          },
-          "conflict_count": {
-            "format": "uint",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "conflicts": {
-            "items": {
-              "$ref": "#/components/schemas/Conflict"
-            },
-            "type": "array"
-          },
-          "conflicts_truncated": {
-            "type": "boolean"
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "last_error": {
-            "type": "string"
-          },
-          "new_generation": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "next_page_token": {
-            "type": "string"
-          },
-          "old_generation": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "repository_id": {
-            "$ref": "#/components/schemas/RepositoryId"
-          },
-          "stage": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "compaction_id",
-          "repository_id",
-          "stage",
-          "created_at",
-          "updated_at",
-          "old_generation",
-          "new_generation",
-          "conflict_count",
-          "conflicts",
-          "conflicts_truncated"
         ],
         "type": "object"
       },
@@ -3142,7 +2804,7 @@
         ],
         "type": "object"
       },
-      "RestoreBranchResponse": {
+      "RestoredBranch": {
         "properties": {
           "commit_id": {
             "$ref": "#/components/schemas/ObjectId"
@@ -3176,7 +2838,7 @@
         ],
         "type": "object"
       },
-      "RevokeTokenResponse": {
+      "RevokedToken": {
         "properties": {
           "revoked": {
             "type": "boolean"
@@ -3207,8 +2869,77 @@
         ],
         "type": "string"
       },
+      "TokenBody": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "identity_id": {
+            "$ref": "#/components/schemas/IdentityId"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IdentityKind"
+          },
+          "repositories": {
+            "items": {
+              "$ref": "#/components/schemas/RepositoryId"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "token": {
+            "type": "string"
+          },
+          "token_id": {
+            "$ref": "#/components/schemas/TokenId"
+          }
+        },
+        "required": [
+          "token_id",
+          "identity_id",
+          "kind",
+          "scope",
+          "expires_at",
+          "token"
+        ],
+        "type": "object"
+      },
       "TokenId": {
         "type": "string"
+      },
+      "TreeBody": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            },
+            "type": "array"
+          },
+          "next_page_token": {
+            "type": "string"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries",
+          "revision",
+          "truncated"
+        ],
+        "type": "object"
       },
       "Warning": {
         "description": "Clients ignore warning codes they do not know.",
@@ -3346,48 +3077,6 @@
           "changes"
         ],
         "type": "object"
-      },
-      "WriteChangesetResponse": {
-        "properties": {
-          "commit_id": {
-            "$ref": "#/components/schemas/ObjectId"
-          },
-          "files": {
-            "items": {
-              "$ref": "#/components/schemas/ChangedFile"
-            },
-            "maxItems": 100,
-            "type": "array"
-          },
-          "files_truncated": {
-            "type": "boolean"
-          },
-          "parent_commit_id": {
-            "$ref": "#/components/schemas/ObjectId"
-          },
-          "path_collision_check_complete": {
-            "type": "boolean"
-          },
-          "provenance_recorded": {
-            "type": "boolean"
-          },
-          "tree_id": {
-            "$ref": "#/components/schemas/ObjectId"
-          },
-          "warnings": {
-            "items": {
-              "$ref": "#/components/schemas/Warning"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "commit_id",
-          "tree_id",
-          "provenance_recorded",
-          "path_collision_check_complete"
-        ],
-        "type": "object"
       }
     },
     "securitySchemes": {
@@ -3399,7 +3088,7 @@
     }
   },
   "info": {
-    "description": "JSON operations over HTTPS (ADR-0012). Every request is authenticated with a Bearer token that selects the tenant. Unknown request fields fail with invalid_request. In responses, absent values are omitted, never null. Clients must ignore unknown response fields. Machine output is English and never depends on locale.",
+    "description": "JSON operations over HTTPS (ADR-0012). Every request is authenticated with a Bearer token that selects the tenant. Unknown request fields fail with invalid_request. In responses, absent values are omitted, never null. Clients must ignore unknown response fields, and accept unknown values of response enums: both can be added within v1. Machine output is English and never depends on locale.",
     "title": "Ellinden API",
     "version": "v1"
   },
@@ -3428,7 +3117,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CreateEphemeralBranchResponse"
+                  "$ref": "#/components/schemas/BranchBody"
                 }
               }
             },
@@ -3502,7 +3191,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CreateIdentityResponse"
+                  "$ref": "#/components/schemas/IdentityBody"
                 }
               }
             },
@@ -3576,7 +3265,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CreateRepositoryResponse"
+                  "$ref": "#/components/schemas/RepositoryBody"
                 }
               }
             },
@@ -3650,7 +3339,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DeleteRepositoryResponse"
+                  "$ref": "#/components/schemas/DeletedRepository"
                 }
               }
             },
@@ -3719,7 +3408,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DiffResponse"
+                  "$ref": "#/components/schemas/DiffBody"
                 }
               }
             },
@@ -3793,7 +3482,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DisableIdentityResponse"
+                  "$ref": "#/components/schemas/DisabledIdentity"
                 }
               }
             },
@@ -3867,7 +3556,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ExtendBranchResponse"
+                  "$ref": "#/components/schemas/BranchBody"
                 }
               }
             },
@@ -3936,7 +3625,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GetBranchResponse"
+                  "$ref": "#/components/schemas/BranchBody"
                 }
               }
             },
@@ -4005,7 +3694,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GetCommitProvenanceResponse"
+                  "$ref": "#/components/schemas/ProvenanceBody"
                 }
               }
             },
@@ -4074,7 +3763,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GetIdentityResponse"
+                  "$ref": "#/components/schemas/IdentityBody"
                 }
               }
             },
@@ -4143,7 +3832,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GetReclamationResponse"
+                  "$ref": "#/components/schemas/ReclamationBody"
                 }
               }
             },
@@ -4212,7 +3901,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GetRepositoryResponse"
+                  "$ref": "#/components/schemas/RepositoryBody"
                 }
               }
             },
@@ -4281,7 +3970,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ListBranchesResponse"
+                  "$ref": "#/components/schemas/BranchList"
                 }
               }
             },
@@ -4350,7 +4039,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ListCommitsResponse"
+                  "$ref": "#/components/schemas/CommitsBody"
                 }
               }
             },
@@ -4419,7 +4108,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ListRepositoriesResponse"
+                  "$ref": "#/components/schemas/RepositoryList"
                 }
               }
             },
@@ -4488,7 +4177,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ListTreeResponse"
+                  "$ref": "#/components/schemas/TreeBody"
                 }
               }
             },
@@ -4562,7 +4251,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MergeBranchResponse"
+                  "$ref": "#/components/schemas/MergeBody"
                 }
               }
             },
@@ -4636,7 +4325,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MintTokenResponse"
+                  "$ref": "#/components/schemas/TokenBody"
                 }
               }
             },
@@ -4710,7 +4399,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PromoteBranchResponse"
+                  "$ref": "#/components/schemas/BranchBody"
                 }
               }
             },
@@ -4779,7 +4468,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReadFileResponse"
+                  "$ref": "#/components/schemas/FileBody"
                 }
               }
             },
@@ -4853,7 +4542,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RequestCompactionResponse"
+                  "$ref": "#/components/schemas/CompactionBody"
                 }
               }
             },
@@ -4927,7 +4616,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RestoreBranchResponse"
+                  "$ref": "#/components/schemas/RestoredBranch"
                 }
               }
             },
@@ -5001,7 +4690,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RevokeTokenResponse"
+                  "$ref": "#/components/schemas/RevokedToken"
                 }
               }
             },
@@ -5075,7 +4764,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WriteChangesetResponse"
+                  "$ref": "#/components/schemas/ChangesetBody"
                 }
               }
             },
