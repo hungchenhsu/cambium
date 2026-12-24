@@ -104,8 +104,8 @@ scripts. They were made on 2026-12-24 on GitHub's 4-CPU `ubuntu-24.04` (amd64) a
 from commit `f2263cd` with and without mimalloc, SQLite, and one repository of 1,002
 files. Each cell is the median requests per second of three 8-second runs, musl's
 allocator first and mimalloc without `secure` second. The order alternated between
-rounds. No request failed. The rounds of `get_repository` overlap at 64 connections
-on amd64.
+rounds. No request failed. The two allocators' rounds overlap for `get_repository` at
+1 connection on arm64 and at 64 on amd64, and touch for `list_commits` at 1 on amd64.
 
 | Operation | Connections | amd64 | arm64 |
 | --- | ---: | ---: | ---: |
@@ -130,7 +130,9 @@ and without `list_commits`. With `secure`, the medians were between 14% lower an
 higher: up to 14% lower for `list_tree` and 11% for `tools/list` and `get_repository`,
 and within 9% for `read_file`.
 
-The cost is memory. In the first run the server held 25 to 27 MiB when idle instead of
-10 to 13 MiB, and 72 to 81 MiB after the load instead of 41 to 53 MiB. In the second
-run it held 117 to 133 MiB after the load, and 126 to 148 MiB with `secure`; the
-highest peak was 166 MiB. Writes were not measured.
+The cost is memory. In the first run the server held 25 to 27 MiB just after starting
+instead of 10 to 13 MiB, and 72 to 81 MiB after the load instead of 41 to 53 MiB. When
+the next round began in the same container, musl's allocator had returned memory, down
+to 20 to 23 MiB, and mimalloc still held 69 to 77 MiB. In the second run it held 117 to
+133 MiB after the load, and 126 to 148 MiB with `secure`; the highest peak was 166 MiB.
+Writes were not measured.
