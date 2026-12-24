@@ -36,6 +36,47 @@ Raw object IDs can still be read while their objects remain in a generation.
 Expiry is a storage lifecycle feature, not secret erasure or object-level access
 control. Objects reachable through retained branches, tags, or rescue refs remain.
 
+## Recover a rewritten or deleted branch
+
+Before Git deletes a branch or replaces its tip with a commit that omits it,
+Ellinden saves the old tip under `refs/ellinden-backup/<branch ID>`. It skips
+commits still on the default branch, unless a push may be about to rewrite that
+branch, and live duplicates for the same branch.
+Only people can rewrite the default branch, move or delete an existing tag, or
+rewrite or delete another ref outside `refs/heads/`. Those refs have no backups.
+
+A backup lasts seven days at most. The configured TTL cap and the original
+ephemeral branch's deadline can shorten it. If a backup fails, Ellinden refuses
+the command. A backup can remain even if the push fails.
+
+One push can rewrite or delete up to 100 branches and make up to 20 backups. A
+repository holds up to 2000 live backups, and one identity up to half of them.
+Over a limit for one push, all of its rewrites and deletions that count towards it
+are refused, so split the push. When the repository is full, ask a person with
+`repo:admin` to delete backups.
+
+A normal clone or fetch skips these refs. Find a backup and recover its commit
+on a new branch with Git, replacing `<branch ID>` with the ID you found.
+
+```sh
+git ls-remote origin 'refs/ellinden-backup/*'
+git fetch origin refs/ellinden-backup/<branch ID>
+git push origin FETCH_HEAD:refs/heads/recovered
+```
+
+To restore the original name, call `list_branches` with `repository_id` and
+`backup_of` (for example, `refs/heads/work`). Pass the returned `branch_id`
+and `repository_id` to [`restore_branch`](api/operations.md). It protects
+the replaced tip by the same rules. An ephemeral branch that is still live can be
+restored too, and keeps its deadline. If a newer ephemeral branch uses the name,
+fetch the backup under another name.
+
+Only a person with `repo:admin` can delete a backup early. Use
+`git push origin :refs/ellinden-backup/<branch ID>`. There is no API delete
+operation for backups. The record stays active until its deadline. The objects
+can remain until compaction. Revoke any exposed secret immediately.
+See [ADR-0037](adr/0037-recoverable-branches.md).
+
 ## Generation changes
 
 Compaction starts when either the oldest unreclaimed expiry reaches 24 hours or

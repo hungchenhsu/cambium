@@ -1,6 +1,6 @@
 # ADR-0008: How git traffic is authorized
 
-- **Status:** Accepted; internal grants and the attribution of hook calls to a backend instance are amended by [ADR-0026](0026-backend-migration-implementation.md); code-name identifiers are renamed by [ADR-0027](0027-product-name.md)
+- **Status:** Accepted; internal grants and the attribution of hook calls to a backend instance are amended by [ADR-0026](0026-backend-migration-implementation.md); code-name identifiers are renamed by [ADR-0027](0027-product-name.md); push protection is added by [ADR-0037](0037-recoverable-branches.md)
 - **Date:** 2026-10-18
 
 ## Context

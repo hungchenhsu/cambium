@@ -11,7 +11,7 @@ use ellinden_store::{RepositoryRecord, compaction::CompactionRecord};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::service::{
     App, Reservation, backend_error, backend_id, check_limit, decode_cursor, encode_cursor,
@@ -754,21 +754,33 @@ impl App {
         Ok(())
     }
 
-    async fn ref_value(
+    pub(crate) async fn ref_value(
         &self,
         repository: &BackendRepositoryId,
         name: &str,
     ) -> Result<Option<ObjectId>, ApiError> {
         Ok(self
+            .ref_values(repository, &[name.into()])
+            .await?
+            .remove(name))
+    }
+
+    /// Names select by prefix, so the answer can hold more refs than were asked for.
+    pub(crate) async fn ref_values(
+        &self,
+        repository: &BackendRepositoryId,
+        names: &[String],
+    ) -> Result<HashMap<String, ObjectId>, ApiError> {
+        Ok(self
             .backend_for(repository)
             .await?
-            .list_refs(repository, &[name.into()])
+            .list_refs(repository, names)
             .await
             .map_err(backend_error)?
             .refs
             .into_iter()
-            .find(|r| r.name == name)
-            .map(|r| r.object_id))
+            .map(|r| (r.name, r.object_id))
+            .collect())
     }
 
     async fn value_retained(

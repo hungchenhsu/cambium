@@ -1,5 +1,7 @@
 use super::{NOW, TestClock, call, common};
+use ellinden_backend::git_policy::{GitCommand, GitOperation, GitPolicy, GitRequest};
 use ellinden_server::{
+    git_policy::Policy,
     secrets::{new_token, token_hash},
     service::App,
     transport::tools,
@@ -117,6 +119,45 @@ async fn success_bodies_match_the_pre_schema_wire_fixtures() {
         )
         .await;
     capture.record("promote_branch", b).await;
+    // A refused landing leaves a live backup. Restoring it is a no-op.
+    let policy = Policy::new(capture.app.clone());
+    let grant = policy
+        .authorize(&GitRequest {
+            path: "fixtures/wire.git".into(),
+            operation: GitOperation::Write,
+            headers: vec![(
+                "authorization".into(),
+                format!("Bearer {}", capture.token).into_bytes(),
+            )],
+        })
+        .await
+        .unwrap();
+    let rewrite = GitCommand {
+        name: "refs/heads/main".into(),
+        old: Some(serde_json::from_value(second.clone()).unwrap()),
+        new: Some(serde_json::from_value(first.clone()).unwrap()),
+        force: true,
+    };
+    assert_eq!(
+        policy
+            .pre_receive(&grant.context, &grant.repository, &[rewrite])
+            .await
+            .unwrap(),
+        [None]
+    );
+    let list = call(
+        &capture.app,
+        &capture.token,
+        "list_branches",
+        json!({"repository_id":repo,"backup_of":"main"}),
+    )
+    .await;
+    capture
+        .record(
+            "restore_branch",
+            json!({"repository_id":repo,"branch_id":list.body["branches"][0]["branch_id"]}),
+        )
+        .await;
     let agent = capture
         .record(
             "create_identity",

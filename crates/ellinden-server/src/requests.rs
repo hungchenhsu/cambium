@@ -39,6 +39,7 @@ pub enum Operation {
     ListBranches(ListBranches),
     ExtendBranch(ExtendBranch),
     PromoteBranch(Branch),
+    RestoreBranch(Branch),
     WriteChangeset(Box<WriteChangeset>),
     MergeBranch(Box<MergeBranch>),
     ReadFile(ReadFile),
@@ -69,7 +70,12 @@ pub fn required_scope(name: &str) -> Scope {
         | "diff"
         // Any token may mint a narrower one for its own identity.
         | "mint_token" => Scope::RepoRead,
-        "write_changeset" | "merge_branch" | "create_ephemeral_branch" | "extend_branch" | "promote_branch" => {
+        "write_changeset"
+        | "merge_branch"
+        | "create_ephemeral_branch"
+        | "extend_branch"
+        | "promote_branch"
+        | "restore_branch" => {
             Scope::RepoWrite
         }
         "create_repository" | "delete_repository" | "request_compaction" => Scope::RepoAdmin,
@@ -85,7 +91,9 @@ impl Operation {
             }
             Self::GetReclamation(v) => Some(&v.repository_id),
             Self::CreateEphemeralBranch(v) => Some(&v.repository_id),
-            Self::GetBranch(v) | Self::PromoteBranch(v) => Some(&v.repository_id),
+            Self::GetBranch(v) | Self::PromoteBranch(v) | Self::RestoreBranch(v) => {
+                Some(&v.repository_id)
+            }
             Self::ListBranches(v) => Some(&v.repository_id),
             Self::ExtendBranch(v) => Some(&v.repository_id),
             Self::WriteChangeset(v) => Some(&v.repository_id),
@@ -114,6 +122,7 @@ impl Operation {
             Self::ListBranches(_) => "list_branches",
             Self::ExtendBranch(_) => "extend_branch",
             Self::PromoteBranch(_) => "promote_branch",
+            Self::RestoreBranch(_) => "restore_branch",
             Self::WriteChangeset(_) => "write_changeset",
             Self::MergeBranch(_) => "merge_branch",
             Self::ReadFile(_) => "read_file",
@@ -396,6 +405,8 @@ pub struct ExtendBranch {
 #[serde(deny_unknown_fields)]
 pub struct ListBranches {
     pub repository_id: RepositoryId,
+    /// Only live backups of this branch.
+    pub backup_of: Option<String>,
     #[serde(default = "limit")]
     pub limit: u32,
     pub page_token: Option<String>,

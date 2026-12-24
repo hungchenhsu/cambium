@@ -58,6 +58,8 @@ async fn active_branch_names_are_scoped_to_the_tenant_and_repository() {
         let repo = ready_repository(&*store, owner, name).await;
         let mut branch = BranchCreation {
             id: BranchId::new(),
+            backup_of: None,
+            backup_owner_id: None,
             repository_id: repo.id,
             name: "refs/heads/shared".into(),
             start_commit: "a".repeat(40).parse().unwrap(),
@@ -101,6 +103,8 @@ async fn long_branch_names_are_unique_by_their_full_value() {
     }
     let branch = BranchCreation {
         id: BranchId::new(),
+        backup_of: None,
+        backup_owner_id: None,
         repository_id: repository.id,
         name,
         start_commit: "a".repeat(40).parse().unwrap(),
@@ -141,6 +145,8 @@ async fn expiry_name_reuse_and_compaction_follow_insertion_order() {
     let start: ObjectId = "a".repeat(40).parse().unwrap();
     let branch = |expires_at_ms| BranchCreation {
         id: BranchId::new(),
+        backup_of: None,
+        backup_owner_id: None,
         repository_id: repository.id.clone(),
         name: "scratch".into(),
         start_commit: start.clone(),
@@ -271,4 +277,169 @@ async fn expiry_name_reuse_and_compaction_follow_insertion_order() {
         "the reused name belongs to the live branch"
     );
     assert_eq!(fenced.state["expiry_ids"], serde_json::json!([first.id]));
+}
+
+#[tokio::test]
+async fn backups_are_scoped_counted_and_expire_with_their_owner() {
+    let database = TestDatabase::new().await;
+    let store = database.open(TokenSettings::default()).await;
+    let owner = bootstrap(&*store, "first", 1).await;
+    let other = bootstrap(&*store, "second", 2).await;
+    let repo = ready_repository(&*store, &owner, "project").await.id;
+    let another = ready_repository(&*store, &owner, "another").await.id;
+    let tenant = &owner.tenant_id;
+    let me = &owner.actor.identity_id;
+    let original = format!("refs/heads/{}", "work".repeat(900));
+    let id = BranchId::new();
+    let creation = BranchCreation {
+        name: format!("refs/ellinden-backup/{id}"),
+        id,
+        repository_id: repo.clone(),
+        backup_of: Some(original.clone()),
+        backup_owner_id: Some(BranchId::new()),
+        start_commit: "a".repeat(40).parse().unwrap(),
+        expires_at_ms: NOW + 1000,
+    };
+    let saved = store.reserve_branch(&owner, &creation, NOW).await.unwrap();
+    assert_eq!(saved.backup_of, creation.backup_of);
+    assert_eq!(saved.backup_owner_id, creation.backup_owner_id);
+    assert!(
+        store
+            .live_backups(tenant, &repo, &original, None, NOW)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let next_id = BranchId::new();
+    let retry = BranchCreation {
+        name: format!("refs/ellinden-backup/{next_id}"),
+        id: next_id,
+        ..creation.clone()
+    };
+    assert_eq!(
+        store
+            .reserve_branch(&owner, &retry, NOW)
+            .await
+            .unwrap_err()
+            .code(),
+        ErrorCode::RepositoryBusy
+    );
+    let present = [saved.name.clone()].into_iter().collect();
+    assert_eq!(
+        store
+            .live_backup_count(tenant, &repo, me, &Default::default(), NOW)
+            .await
+            .unwrap(),
+        (1, 1)
+    );
+    store
+        .finish_branch_creation(tenant, &saved.id, true, NOW)
+        .await
+        .unwrap();
+    let found = store
+        .live_backups(tenant, &repo, &original, Some(&saved.start_commit), NOW)
+        .await
+        .unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].id, saved.id);
+    assert_eq!(
+        store
+            .branch_owner(tenant, &repo, &saved.name)
+            .await
+            .unwrap()
+            .unwrap()
+            .id,
+        saved.id
+    );
+    assert_eq!(
+        store
+            .live_backup_count(tenant, &repo, me, &present, NOW)
+            .await
+            .unwrap(),
+        (1, 1)
+    );
+    assert_eq!(
+        store
+            .live_backup_count(tenant, &repo, me, &Default::default(), NOW)
+            .await
+            .unwrap(),
+        (0, 0)
+    );
+    for (t, r, now) in [
+        (tenant, &another, NOW),
+        (&other.tenant_id, &repo, NOW),
+        (tenant, &repo, NOW + 1000),
+    ] {
+        assert!(
+            store
+                .live_backups(t, r, &original, None, now)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            store
+                .live_backup_count(t, r, me, &present, now)
+                .await
+                .unwrap(),
+            (0, 0)
+        );
+    }
+    assert_eq!(
+        store
+            .live_backup_count(tenant, &repo, &other.actor.identity_id, &present, NOW)
+            .await
+            .unwrap(),
+        (1, 0)
+    );
+    store.release_backup(tenant, &saved.id, NOW).await.unwrap();
+    for (commit, count) in [(None, 1), (Some(&saved.start_commit), 0)] {
+        let found = store
+            .live_backups(tenant, &repo, &original, commit, NOW)
+            .await
+            .unwrap();
+        assert_eq!(found.len(), count);
+    }
+    let different = "b".repeat(40).parse().unwrap();
+    assert!(
+        store
+            .live_backups(tenant, &repo, &original, Some(&different), NOW)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        store
+            .live_backups(tenant, &repo, "refs/heads/other", None, NOW)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    for deadline in [None, Some(NOW + 2000)] {
+        assert_eq!(
+            store
+                .change_branch(&owner, &repo, &saved.id, deadline, NOW)
+                .await
+                .unwrap_err()
+                .code(),
+            ErrorCode::InvalidRequest
+        );
+    }
+    let compaction = store
+        .start_compaction(tenant, &repo, Some(&owner), None, NOW)
+        .await
+        .unwrap();
+    let fenced = store.fence_compaction(&compaction, NOW).await.unwrap();
+    assert_eq!(
+        fenced.state["branch_owners"][&saved.name],
+        serde_json::json!(saved.id)
+    );
+    assert_eq!(
+        store
+            .reserve_branch(&owner, &creation, NOW)
+            .await
+            .unwrap_err()
+            .code(),
+        ErrorCode::RepositoryBusy
+    );
 }
