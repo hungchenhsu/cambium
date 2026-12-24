@@ -20,6 +20,10 @@ use ellinden_store::{Bootstrap, ConnectAgent, MintToken, StoreError, compaction:
 use serde_json::{Value, json};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 /// How often the server retries the checks of an instance it has not reached.
 const RETRY_INSTANCES: std::time::Duration = std::time::Duration::from_secs(5);
 /// How often the log repeats which instances are still unavailable.
