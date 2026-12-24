@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 
 use ellinden_backend::{BackendError, CommitRequest, FileChange, FileMode};
 use ellinden_protocol::{ApiError, ObjectId, bytes::decode_pair};
@@ -11,6 +11,9 @@ use crate::{
     responses::{ChangedFile, Path},
     transport::MAX_API_BYTES,
 };
+
+/// The sizes in a response are a courtesy, and the repository stays locked meanwhile.
+const SIZE_LOOKUP: Duration = Duration::from_secs(2);
 
 pub(super) async fn parent(
     objects: &GitObjects<'_>,
@@ -70,6 +73,9 @@ pub(super) async fn resolve(
         .max_commit_request_bytes
         .min(MAX_API_BYTES as u64) as usize;
     let mut remaining = limit;
+    // Bounds the work of one request: sixteen passes over the largest file, and
+    // thousands over an ordinary one.
+    let mut search = 16 * limit;
     let has_edits = changes.iter().any(|c| matches!(c, Change::Edit { .. }));
     let mut seen = HashMap::new();
     let mut result = Vec::with_capacity(changes.len());
@@ -115,7 +121,15 @@ pub(super) async fn resolve(
                 mode,
                 ..
             } => (
-                decode_pair(contents.as_deref(), contents_b64.as_deref(), "contents")?,
+                decode_pair(
+                    contents.as_deref(),
+                    contents_b64.as_deref(),
+                    &if has_edits {
+                        format!("changes[{i}].contents")
+                    } else {
+                        "contents".into()
+                    },
+                )?,
                 mode.unwrap_or(FileMode::Regular),
             ),
             Change::Edit { edits, .. } => {
@@ -128,8 +142,9 @@ pub(super) async fn resolve(
                     .await
                     .map_err(|e| path_error(e, &field))?;
                 let mode = match entry.mode {
-                    0o100644 => FileMode::Regular,
                     0o100755 => FileMode::Executable,
+                    // Old repositories also hold regular files as 100664.
+                    mode if mode & 0o170_000 == 0o100_000 => FileMode::Regular,
                     _ => {
                         return Err(ApiError::invalid(
                             &field,
@@ -138,6 +153,13 @@ pub(super) async fn resolve(
                     }
                 };
                 for (j, edit) in edits.iter().enumerate() {
+                    search = search.checked_sub(bytes.len()).ok_or_else(|| {
+                        ApiError::invalid(
+                            &prefix,
+                            "Too many edits for files of this size; send fewer or use put",
+                        )
+                    })?;
+                    tokio::task::yield_now().await;
                     let available = if j + 1 == edits.len() {
                         remaining
                     } else {
@@ -186,8 +208,16 @@ fn replace(
     available: usize,
     limit: usize,
 ) -> Result<Vec<u8>, ApiError> {
-    let old = edit.old.as_bytes();
-    let new = edit.new.as_bytes();
+    let old = &decode_pair(
+        edit.old.as_deref(),
+        edit.old_b64.as_deref(),
+        &format!("{field}.old"),
+    )?;
+    let new = &decode_pair(
+        edit.new.as_deref(),
+        edit.new_b64.as_deref(),
+        &format!("{field}.new"),
+    )?;
     let invalid = |reason: &str| ApiError::invalid(&format!("{field}.old"), reason);
     if old.is_empty() {
         return Err(invalid("Supply non-empty text to match"));
@@ -248,7 +278,18 @@ fn replace(
     Ok(result)
 }
 
+/// Sizes before and after, or `None` when they cannot be read quickly.
 pub(super) async fn files(
+    objects: &GitObjects<'_>,
+    request: &CommitRequest,
+) -> Option<Vec<ChangedFile>> {
+    tokio::time::timeout(SIZE_LOOKUP, sizes(objects, request))
+        .await
+        .ok()?
+        .ok()
+}
+
+async fn sizes(
     objects: &GitObjects<'_>,
     request: &CommitRequest,
 ) -> Result<Vec<ChangedFile>, BackendError> {
@@ -259,13 +300,13 @@ pub(super) async fn files(
             FileChange::Delete { path } => (path, None),
         };
         let previous_size = match &request.expected_parent {
-            None => None,
-            Some(parent) => match objects.file(parent, path).await {
+            Some(parent) if size.is_some() => match objects.file(parent, path).await {
                 Ok((_, bytes)) => Some(bytes.len()),
                 // Nothing there, or a submodule, which has no size.
                 Err(BackendError::ObjectNotFound | BackendError::InvalidRequest { .. }) => None,
                 Err(error) => return Err(error),
             },
+            _ => None,
         };
         files.push(ChangedFile {
             path: Path::encode(path),
@@ -279,12 +320,15 @@ pub(super) async fn files(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
     use ellinden_protocol::ErrorCode;
 
     fn edit(old: &str, new: &str, replace_all: bool) -> Edit {
         Edit {
-            old: old.into(),
-            new: new.into(),
+            old: Some(old.into()),
+            old_b64: None,
+            new: None,
+            new_b64: Some(STANDARD.encode(new)),
             replace_all,
         }
     }
@@ -297,6 +341,14 @@ mod tests {
             replace(&first, &edit("cd\r\nb", "x", false), "e", 8, 8).unwrap(),
             b"\xffx\r\n"
         );
+        let latin = Edit {
+            old: None,
+            old_b64: Some(STANDARD.encode(b"\xffa")),
+            new: Some("e".into()),
+            new_b64: None,
+            replace_all: false,
+        };
+        assert_eq!(replace(bytes, &latin, "e", 8, 8).unwrap(), b"e\r\nb\r\n");
         for all in [true, false] {
             let error = replace(bytes, &edit("a\nb", "x", all), "e", 8, 8).unwrap_err();
             assert_eq!(error.details["field"], "e.old");

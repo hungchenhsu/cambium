@@ -160,6 +160,7 @@ impl FileMode {
 pub enum FileChange {
     Put {
         path: Vec<u8>,
+        #[serde(with = "ellinden_protocol::bytes::compact")]
         contents: Vec<u8>,
         mode: FileMode,
     },

@@ -1023,7 +1023,7 @@ impl App {
                 Ok(entries) => (true, collision_warnings(&entries)),
                 Err(_) => (false, Vec::new()),
             };
-        let files = changeset::files(&objects, &request).await.ok();
+        let files = changeset::files(&objects, &request).await;
         Ok(json!(body::ChangesetBody {
             files_truncated: files
                 .as_ref()

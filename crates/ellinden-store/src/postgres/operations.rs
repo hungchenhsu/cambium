@@ -377,7 +377,7 @@ impl OperationsStore for PostgresStore {
         completion: Option<&Completion>,
         now_ms: i64,
     ) -> StoreResult<()> {
-        let changed = sqlx::query("UPDATE idempotency SET state = $1, response_status = $2, response_json = $3, run_id = NULL, updated_at_ms = $4 WHERE tenant_id = $5 AND identity_id = $6 AND key = $7 AND fingerprint = $8 AND state = 'running' AND run_id = $9")
+        let changed = sqlx::query("UPDATE idempotency SET state = $1, response_status = $2, response_json = $3, reservation_json = CASE WHEN $1 = 'complete' THEN NULL ELSE reservation_json END, run_id = NULL, updated_at_ms = $4 WHERE tenant_id = $5 AND identity_id = $6 AND key = $7 AND fingerprint = $8 AND state = 'running' AND run_id = $9")
             .bind(if completion.is_some() { "complete" } else { "retryable" }).bind(completion.map(|v| i64::from(v.status))).bind(completion.map(|v| &v.encrypted_response)).bind(now_ms).bind(principal.tenant_id.as_str()).bind(principal.actor.identity_id.as_str()).bind(&key.key).bind(key.fingerprint.as_slice()).bind(run_id.as_str()).execute(&self.writer).await?.rows_affected();
         if changed != 1 {
             return Err(request(ErrorCode::IdempotencyKeyInUse));

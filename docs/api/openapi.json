@@ -758,11 +758,48 @@
       },
       "Edit": {
         "additionalProperties": false,
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "required": [
+                  "old"
+                ]
+              },
+              {
+                "required": [
+                  "old_b64"
+                ]
+              }
+            ]
+          },
+          {
+            "oneOf": [
+              {
+                "required": [
+                  "new"
+                ]
+              },
+              {
+                "required": [
+                  "new_b64"
+                ]
+              }
+            ]
+          }
+        ],
         "properties": {
           "new": {
             "type": "string"
           },
+          "new_b64": {
+            "type": "string"
+          },
           "old": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "old_b64": {
             "minLength": 1,
             "type": "string"
           },
@@ -771,10 +808,6 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "old",
-          "new"
-        ],
         "type": "object"
       },
       "Entry": {

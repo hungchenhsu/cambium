@@ -166,6 +166,24 @@ async fn edits_resolve_once_and_replay_the_same_bytes_and_errors() {
         assert!(replay.replayed);
         assert_eq!(replay.body, reply.body);
     }
+    // 16 passes over the 16-byte limit of this backend search 256 bytes, so 42 edits of 6.
+    let flips = |n: usize| {
+        let edits: Vec<_> = (0..n)
+            .map(|i| if i % 2 == 0 { ("a", "b") } else { ("b", "a") })
+            .map(|(old, new)| json!({"old":old,"new":new,"replace_all":true}))
+            .collect();
+        json!([{"action":"edit","path":"gone","edits":edits},{"action":"delete","path":"gone"}])
+    };
+    for (n, field) in [(42, "changes[1].path"), (43, "changes[0].edits")] {
+        let reply = write(flips(n), &format!("flips-{n}")).await;
+        assert_eq!(reply.body["error"]["details"]["field"], field);
+    }
+    let both =
+        json!([{"action":"edit","path":"gone","edits":[{"old":"a","old_b64":"YQ==","new":"b"}]}]);
+    assert_eq!(
+        write(both, "both").await.body["error"]["details"]["field"],
+        "changes[0].edits[0].old"
+    );
     let unknown =
         json!([{"action":"edit","path":"gone","edits":[{"old":"a","new":"b","typo":true}]}]);
     let reply = write(unknown, "unknown").await;
@@ -220,11 +238,25 @@ async fn edits_resolve_once_and_replay_the_same_bytes_and_errors() {
         "{}",
         failed.body
     );
+    let saved = async || {
+        metadata
+            .text(
+                "SELECT reservation_json FROM idempotency WHERE key = ? AND reservation_json IS NOT NULL",
+                "SELECT reservation_json FROM idempotency WHERE key = $1 AND reservation_json IS NOT NULL",
+                "retry",
+            )
+            .await
+    };
+    assert!(saved().await.unwrap().contains("/29rDQo="));
     let reply = write(changes.clone(), "retry").await;
     assert_eq!(reply.status, 200, "{}", reply.body);
+    assert!(
+        saved().await.is_none(),
+        "file contents outlive the operation"
+    );
     assert_eq!(
         reply.body["files"],
-        json!([{"path_b64":"/w==","size":5,"previous_size":6},{"path":"new","size":2},{"path":"gone","previous_size":6}])
+        json!([{"path_b64":"/w==","size":5,"previous_size":6},{"path":"new","size":2},{"path":"gone"}])
     );
     assert!(reply.body.get("files_truncated").is_none());
     let replay = write(changes, "retry").await;
@@ -250,7 +282,7 @@ async fn edits_resolve_once_and_replay_the_same_bytes_and_errors() {
     write(duplicates, "duplicates").await;
     assert_eq!(backend.attempts.lock().unwrap()[2].changes.len(), 2);
 
-    let changes = json!([{"action":"delete","path":"inaccessible"}]);
+    let changes = json!([{"action":"put","path":"inaccessible","contents":""}]);
     let applied = write(changes.clone(), "unreadable").await;
     assert_eq!(applied.status, 200);
     assert!(applied.body.get("files").is_none());
