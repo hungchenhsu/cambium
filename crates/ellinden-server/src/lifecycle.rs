@@ -68,6 +68,7 @@ impl App {
                         id: BranchId::new(),
                         repository_id: input.repository_id.clone(),
                         backup_of: None,
+                        backup_owner_id: None,
                         name: validate_branch(&input.name)?,
                         start_commit: input.start_commit.clone(),
                         expires_at_ms: self.branch_deadline(input.ttl_seconds)?,

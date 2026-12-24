@@ -16,6 +16,8 @@ pub struct BranchCreation {
     pub repository_id: RepositoryId,
     pub name: String,
     pub backup_of: Option<String>,
+    /// The live ephemeral branch that owned the name when the backup was made.
+    pub backup_owner_id: Option<BranchId>,
     pub start_commit: ObjectId,
     pub expires_at_ms: i64,
 }
@@ -27,6 +29,8 @@ pub struct BranchRecord {
     pub repository_id: RepositoryId,
     pub name: String,
     pub backup_of: Option<String>,
+    pub backup_owner_id: Option<BranchId>,
+    pub backup_released_at_ms: Option<i64>,
     pub start_commit: ObjectId,
     pub creation_backend_id: String,
     pub expires_at_ms: i64,

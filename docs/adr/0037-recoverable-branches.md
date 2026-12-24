@@ -33,9 +33,10 @@ named `refs/ellinden-backup/<branch ID>`, and records the original name with it.
 - **No backup is made when nothing would be lost:** the old commit is contained in the
   default branch, as after deleting a merged branch, or the same branch already has a
   live backup of the same commit that lasts almost as long as a new one would: a tenth
-  of the time less, and at most one hour. For an ephemeral branch, a backup made before
-  the branch was created does not count. The default branch does not count while its own
-  current commit has a live backup: a push may be about to move it.
+  of the time less, and at most one hour. For an ephemeral branch, only its own backups
+  count, not those of an earlier branch with the same name. The default branch does not
+  count while its own current commit has a live backup, or had one that was deleted in
+  the last ten minutes: a push may be about to move it.
 - A backup lives seven days, or `branches.max_ttl_seconds` if that is shorter. The
   backup of an ephemeral branch does not outlive the deadline that the branch had when
   the backup was made. Extending or promoting the branch later does not extend it.
@@ -71,8 +72,9 @@ the backed-up commit again, creating it if it is gone.
 - The rule for the default branch applies: only a person can restore it to a commit that
   does not contain its current one.
 - An ephemeral branch that is still live can be restored too, and keeps its deadline. If
-  an ephemeral branch was created under the original name after the backup, the answer is
-  `invalid_request`: it is another branch, and the commits would expire with it.
+  another ephemeral branch has the original name by then, the answer is
+  `invalid_request`, because the commits would expire with it. Each backup records which
+  ephemeral branch had the name, so this does not depend on the clock.
 - While the repository is fenced, or has no room for the backup of the current commit,
   the answer is `repository_busy`.
 - The move uses compare-and-swap on the commit that was backed up. If the branch is

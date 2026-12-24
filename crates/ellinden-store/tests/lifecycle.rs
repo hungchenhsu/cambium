@@ -59,6 +59,7 @@ async fn active_branch_names_are_scoped_to_the_tenant_and_repository() {
         let mut branch = BranchCreation {
             id: BranchId::new(),
             backup_of: None,
+            backup_owner_id: None,
             repository_id: repo.id,
             name: "refs/heads/shared".into(),
             start_commit: "a".repeat(40).parse().unwrap(),
@@ -103,6 +104,7 @@ async fn long_branch_names_are_unique_by_their_full_value() {
     let branch = BranchCreation {
         id: BranchId::new(),
         backup_of: None,
+        backup_owner_id: None,
         repository_id: repository.id,
         name,
         start_commit: "a".repeat(40).parse().unwrap(),
@@ -144,6 +146,7 @@ async fn expiry_name_reuse_and_compaction_follow_insertion_order() {
     let branch = |expires_at_ms| BranchCreation {
         id: BranchId::new(),
         backup_of: None,
+        backup_owner_id: None,
         repository_id: repository.id.clone(),
         name: "scratch".into(),
         start_commit: start.clone(),
@@ -293,11 +296,13 @@ async fn backups_are_scoped_counted_and_expire_with_their_owner() {
         id,
         repository_id: repo.clone(),
         backup_of: Some(original.clone()),
+        backup_owner_id: Some(BranchId::new()),
         start_commit: "a".repeat(40).parse().unwrap(),
         expires_at_ms: NOW + 1000,
     };
     let saved = store.reserve_branch(&owner, &creation, NOW).await.unwrap();
     assert_eq!(saved.backup_of, creation.backup_of);
+    assert_eq!(saved.backup_owner_id, creation.backup_owner_id);
     assert!(
         store
             .live_backups(tenant, &repo, &original, None, NOW)

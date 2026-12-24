@@ -9,6 +9,11 @@ fn branch(row: &SqliteRow) -> StoreResult<BranchRecord> {
         repository_id: parse(row.try_get("repository_id")?)?,
         name: row.try_get("name")?,
         backup_of: row.try_get("backup_of")?,
+        backup_owner_id: row
+            .try_get::<Option<String>, _>("backup_owner_id")?
+            .map(parse)
+            .transpose()?,
+        backup_released_at_ms: row.try_get("backup_released_at_ms")?,
         start_commit: parse(row.try_get("start_commit")?)?,
         creation_backend_id: row.try_get("creation_backend_id")?,
         expires_at_ms: row.try_get("expires_at_ms")?,
@@ -54,6 +59,7 @@ impl LifecycleStore for SqliteStore {
             if existing.repository_id != input.repository_id
                 || existing.name != input.name
                 || existing.backup_of != input.backup_of
+                || existing.backup_owner_id != input.backup_owner_id
                 || existing.start_commit != input.start_commit
             {
                 return Err(StoreError::Corrupt);
@@ -76,8 +82,8 @@ impl LifecycleStore for SqliteStore {
             "{}/{}/g{}",
             principal.tenant_id, repo.id, repo.active_generation
         );
-        sqlx::query("INSERT INTO branches (tenant_id, id, repository_id, name, expires_at_ms, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind, creation_backend_id, start_commit, backup_of) VALUES (?, ?, ?, ?, ?, 'creating', ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-            .bind(principal.tenant_id.as_str()).bind(input.id.as_str()).bind(repo.id.as_str()).bind(&input.name).bind(input.expires_at_ms).bind(now_ms).bind(principal.actor.identity_id.as_str()).bind(kind_name(principal.actor.kind)).bind(now_ms).bind(principal.actor.identity_id.as_str()).bind(kind_name(principal.actor.kind)).bind(&backend).bind(input.start_commit.as_str()).bind(&input.backup_of).execute(&mut *tx).await.map_err(map_unique)?;
+        sqlx::query("INSERT INTO branches (tenant_id, id, repository_id, name, expires_at_ms, state, created_at_ms, created_by, created_by_kind, updated_at_ms, updated_by, updated_by_kind, creation_backend_id, start_commit, backup_of, backup_owner_id) VALUES (?, ?, ?, ?, ?, 'creating', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .bind(principal.tenant_id.as_str()).bind(input.id.as_str()).bind(repo.id.as_str()).bind(&input.name).bind(input.expires_at_ms).bind(now_ms).bind(principal.actor.identity_id.as_str()).bind(kind_name(principal.actor.kind)).bind(now_ms).bind(principal.actor.identity_id.as_str()).bind(kind_name(principal.actor.kind)).bind(&backend).bind(input.start_commit.as_str()).bind(&input.backup_of).bind(input.backup_owner_id.as_ref().map(BranchId::as_str)).execute(&mut *tx).await.map_err(map_unique)?;
         let row = sqlx::query("SELECT * FROM branches WHERE tenant_id = ? AND id = ?")
             .bind(principal.tenant_id.as_str())
             .bind(input.id.as_str())

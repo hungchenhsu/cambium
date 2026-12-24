@@ -27,6 +27,8 @@ pub(crate) const MAX_BACKUPS: usize = 2000;
 /// A live backup of the same commit counts only while it lasts almost as long as a new one:
 /// a tenth of the time less, and never more than this.
 const REUSE_MS: i64 = 3600 * 1000;
+/// Longer than a push can take to land after its hook has allowed it.
+const PENDING_MS: i64 = 10 * 60 * 1000;
 
 #[derive(Serialize, Deserialize)]
 struct Restore {
@@ -96,20 +98,21 @@ impl App {
                 .map_err(backend_error)?
         {
             // A backup of the default branch's current tip means that a push may be about to
-            // move it away from there, so being contained in it protects nothing.
+            // move it away from there, so being contained in it protects nothing. A backup
+            // that was deleted just now counts too, because that push may still be under way.
+            let now = self.clock.now_ms();
             let moving = self
                 .store
-                .live_backups(
-                    &repo.tenant_id,
-                    &repo.id,
-                    &repo.default_branch,
-                    None,
-                    self.clock.now_ms(),
-                )
+                .live_backups(&repo.tenant_id, &repo.id, &repo.default_branch, None, now)
                 .await
                 .map_err(store_error)?
                 .iter()
-                .any(|b| b.start_commit == *default);
+                .any(|b| {
+                    let released = b.backup_released_at_ms;
+                    b.start_commit == *default
+                        && (refs.contains_key(&b.name)
+                            || released.is_some_and(|at| now.saturating_sub(at) < PENDING_MS))
+                });
             if !moving {
                 return Ok(None);
             }
@@ -127,26 +130,25 @@ impl App {
             .map_err(store_error)?;
         let mut expires_at_ms =
             self.branch_deadline(self.lifecycle.max_ttl_seconds.min(7 * 24 * 3600))?;
-        let mut since = i64::MIN;
+        let mut owner_id = None;
         if let Some(owner) = self
             .store
             .branch_owner(&repo.tenant_id, &repo.id, name)
             .await
             .map_err(store_error)?
         {
-            // An older backup belongs to an earlier branch of this name, and could not be
-            // restored onto this one.
-            since = owner.created_at_ms;
             if owner.state != "active" {
                 return Err(ApiError::new(ErrorCode::RepositoryBusy));
             }
             expires_at_ms = expires_at_ms.min(owner.expires_at_ms);
+            owner_id = Some(owner.id);
         }
         let grace = ((expires_at_ms - self.clock.now_ms()) / 10).clamp(0, REUSE_MS);
         if existing.iter().any(|b| {
             refs.get(&b.name) == Some(old)
                 && b.expires_at_ms >= expires_at_ms - grace
-                && b.created_at_ms >= since
+                // A backup of an earlier branch could not be restored onto this one.
+                && (owner_id.is_none() || b.backup_owner_id == owner_id)
         }) {
             return Ok(None);
         }
@@ -156,6 +158,7 @@ impl App {
             id,
             repository_id: repo.id.clone(),
             backup_of: Some(name.into()),
+            backup_owner_id: owner_id,
             start_commit: old.clone(),
             expires_at_ms,
         }))
@@ -224,7 +227,7 @@ impl App {
             .branch_owner(&repo.tenant_id, &repo.id, name)
             .await
             .map_err(store_error)?
-            .is_some_and(|b| b.created_at_ms > source.created_at_ms)
+            .is_some_and(|b| Some(&b.id) != source.backup_owner_id.as_ref())
         {
             return Err(ApiError::invalid(
                 "branch_id",

@@ -376,10 +376,10 @@ async fn only_commands_needing_a_new_backup_consume_capacity() {
     assert_eq!(backend.0.lock().unwrap().get(&commands[0].name), Some(&a));
 
     // A newer ephemeral branch of the same name does not take over older backups, and
-    // gets its own when it is deleted.
+    // gets its own when it is deleted. The clock does not decide which one is newer.
     let older = list().await;
     backend.0.lock().unwrap().remove(&commands[0].name);
-    clock.0.fetch_add(1, Ordering::SeqCst);
+    clock.0.fetch_sub(60_000, Ordering::SeqCst);
     call(
         "create_ephemeral_branch",
         json!({"repository_id":repo,"name":"work-0","start_commit":a}),
@@ -417,11 +417,26 @@ async fn only_commands_needing_a_new_backup_consume_capacity() {
         new: Some(b.clone()),
         force: true,
     };
-    for (first, count) in [(None, 0), (Some(rewrite), 1)] {
-        assert_eq!(judge(first.as_slice()).await, vec![None; count]);
-        assert_eq!(judge(&commands[90..91]).await, [None]);
-        let input = json!({"repository_id":repo,"backup_of":"work-90"});
-        let backups = call("list_branches", input).await["branches"].clone();
-        assert_eq!(backups.as_array().unwrap().len(), count);
+    let backups = async |name: &str| {
+        let input = json!({"repository_id":repo,"backup_of":name});
+        let found = call("list_branches", input).await["branches"].clone();
+        found.as_array().unwrap().clone()
+    };
+    assert_eq!(judge(&commands[90..91]).await, [None]);
+    assert_eq!(backups("work-90").await.len(), 0);
+    assert_eq!(judge(&[rewrite]).await, [None]);
+    assert_eq!(judge(&commands[90..91]).await, [None]);
+    assert_eq!(backups("work-90").await.len(), 1);
+    // Deleting that backup does not end the wait at once, but it does end.
+    let saved = backups("main").await[0]["name"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(judge(&[delete(saved.clone())]).await, [None]);
+    backend.0.lock().unwrap().remove(&saved);
+    for (minutes, index, count) in [(9, 91, 1), (1, 92, 0)] {
+        clock.0.fetch_add(minutes * 60_000, Ordering::SeqCst);
+        assert_eq!(judge(&commands[index..=index]).await, [None]);
+        assert_eq!(backups(&format!("work-{index}")).await.len(), count);
     }
 }
