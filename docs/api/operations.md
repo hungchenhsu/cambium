@@ -59,14 +59,24 @@ not expire.
 
 ## Write and read
 
-`write_changeset` accepts puts and deletes. A put contains `action: "put"`, a
+`write_changeset` accepts puts, edits and deletes. A put contains `action: "put"`, a
 `path`/`path_b64` pair, a `contents`/`contents_b64` pair, and optional `mode`
 (`regular`, `executable`, or `symlink`). A delete contains `action: "delete"` and
 a path pair. Send one member of each pair; `_b64` uses padded standard base64.
 Paths are never normalized, and reads never follow a symlink.
 
+For small changes, use `action: "edit"` with a path pair and a non-empty
+`edits` array. Each edit takes an `old`/`old_b64` pair, a `new`/`new_b64` pair and
+an optional boolean `replace_all` (default false). Edits run in order on the
+previous result. Matching uses exact bytes, including whitespace and line endings.
+In encodings such as Shift-JIS an ASCII byte can be half of another character, so
+match more than one character there. `old` must be non-empty and differ from `new`.
+It must match exactly once, counting overlaps. With `replace_all: true` it
+must match at least once. Replacements then proceed from the left without
+overlap.
+
 ```json
-{"repository_id":"rep_01...","message":"Write a greeting","changes":[{"action":"put","path":"hello.txt","contents":"hello\n"}],"idempotency_key":"greeting-1"}
+{"repository_id":"rep_01...","message":"Change the greeting","changes":[{"action":"edit","path":"hello.txt","edits":[{"old":"hello","new":"welcome"}]}],"idempotency_key":"greeting-1"}
 ```
 
 `expected` is `{"kind":"absent"}` or
@@ -76,9 +86,25 @@ that expectation across retries. A lost backend response can therefore yield
 `ref_conflict` on retry even when the original commit landed; it cannot append
 the same write a second time. A completed response replays the original IDs.
 
+An edit reads the expected parent or the captured tip. It requires an existing
+branch and a regular or executable file, and an executable file stays executable.
+Directories, submodules and symlinks cannot be edited. Use each decoded path only once.
+Each edited result and the combined file contents must fit both the 16 MiB
+API limit and the backend commit limit. Excess size returns `payload_too_large`.
+One request can edit 1000 files and search 256 MiB, counting a file once per edit: 16 edits of a 16 MiB
+file, or thousands of an ordinary one.
+An invalid edit returns `invalid_request` with the field and reason.
+
 An explicit author or committer contains `name`, `email`, and RFC 3339 `time`.
 Successful writes return commit/tree IDs and `path_collision_check_complete`.
 False means warning scanning was incomplete; it does not invalidate the commit.
+
+When available, `files` lists the first 100 changes in request order.
+Each entry has `path` or `path_b64`, and except for deletes the new byte count
+`size` and, if the file existed, `previous_size`. Compare them to notice a file
+that was cut short. More changes set `files_truncated: true`. If the sizes cannot
+be read within two seconds after the commit lands, the write still succeeds
+without `files`. Older cached responses may also omit it.
 
 ## Provenance
 

@@ -1,5 +1,6 @@
 //! The single authorization and operation path used by HTTP and MCP.
 
+mod changeset;
 mod history;
 
 use crate::responses as body;
@@ -10,9 +11,7 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use ellinden_backend::{
-    Backend, BackendError, BackendRepositoryId, CommitRequest, FileChange, FileMode, GitIdentity,
-};
+use ellinden_backend::{Backend, BackendError, BackendRepositoryId, CommitRequest, GitIdentity};
 use ellinden_protocol::{
     ApiError, ErrorCode, ObjectId, Principal, RepositoryId, RequestId, Scope, TenantId, Warning,
     WarningCode, bytes::decode_pair,
@@ -29,7 +28,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
 
 use crate::{
-    objects::{GitObjects, TreeEntry, collisions, validate_path},
+    objects::{GitObjects, TreeEntry, collisions},
     requests::{self, Operation},
     secrets::{ResponseCipher, new_token, token_hash},
 };
@@ -930,21 +929,14 @@ impl App {
         let branch = validate_branch(&input.branch)?;
         let claims = provenance_claims(input.provenance.as_ref())?;
         self.check_branch_available(&repository, &branch).await?;
+        let objects = GitObjects {
+            backend: backend.as_ref(),
+            repository: &backend_id,
+        };
         let request: CommitRequest = if let Some(saved) = &reservation.saved {
             serde_json::from_value(saved["commit"].clone()).map_err(|_| internal())?
         } else {
-            let expected_parent = match &input.expected {
-                Some(requests::ExpectedTip::Absent) => None,
-                Some(requests::ExpectedTip::At(id)) => Some(id.clone()),
-                None => backend
-                    .list_refs(&backend_id, std::slice::from_ref(&branch))
-                    .await
-                    .map_err(backend_error)?
-                    .refs
-                    .into_iter()
-                    .find(|r| r.name == branch)
-                    .map(|r| r.object_id),
-            };
+            let expected_parent = changeset::parent(&objects, &branch, input).await?;
             let identity = self
                 .store
                 .get_identity(&principal.tenant_id, &principal.actor.identity_id)
@@ -968,11 +960,8 @@ impl App {
                 .map(git_identity)
                 .transpose()?
                 .unwrap_or(fallback);
-            let changes = input
-                .changes
-                .iter()
-                .map(file_change)
-                .collect::<Result<Vec<_>, _>>()?;
+            let changes =
+                changeset::resolve(&objects, expected_parent.as_ref(), &input.changes).await?;
             if changes.is_empty() {
                 return Err(ApiError::invalid(
                     "changes",
@@ -1013,10 +1002,6 @@ impl App {
                 self.clock.now_ms(),
             )
             .await;
-        let objects = GitObjects {
-            backend: backend.as_ref(),
-            repository: &backend_id,
-        };
         // Provenance is recorded after the commit lands and cannot undo it (ADR-0018).
         let recorded = self
             .store
@@ -1040,7 +1025,12 @@ impl App {
                 Ok(entries) => (true, collision_warnings(&entries)),
                 Err(_) => (false, Vec::new()),
             };
+        let files = changeset::files(&objects, &request).await;
         Ok(json!(body::ChangesetBody {
+            files_truncated: files
+                .as_ref()
+                .and_then(|v| (v.len() < request.changes.len()).then_some(true)),
+            files,
             commit_id: result.commit_id,
             tree_id: result.tree_id,
             provenance_recorded: recorded,
@@ -1262,27 +1252,6 @@ pub fn validate_branch(value: &str) -> Result<String, ApiError> {
         ));
     }
     Ok(full)
-}
-fn file_change(input: &requests::FileChange) -> Result<FileChange, ApiError> {
-    let (path, path_b64) = match input {
-        requests::FileChange::Put { path, path_b64, .. }
-        | requests::FileChange::Delete { path, path_b64 } => (path, path_b64),
-    };
-    let path = decode_pair(path.as_deref(), path_b64.as_deref(), "path")?;
-    validate_path(&path).map_err(backend_error)?;
-    match input {
-        requests::FileChange::Put {
-            contents,
-            contents_b64,
-            mode,
-            ..
-        } => Ok(FileChange::Put {
-            path,
-            contents: decode_pair(contents.as_deref(), contents_b64.as_deref(), "contents")?,
-            mode: mode.unwrap_or(FileMode::Regular),
-        }),
-        requests::FileChange::Delete { .. } => Ok(FileChange::Delete { path }),
-    }
 }
 fn git_identity(input: &requests::GitIdentity) -> Result<GitIdentity, ApiError> {
     let parsed = OffsetDateTime::parse(&input.time, &Rfc3339)

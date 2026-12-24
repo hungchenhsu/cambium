@@ -59,8 +59,7 @@ async fn first_parent_history_matches_git_and_pages_from_the_original_tip() {
     }
     let backend = Arc::new(Fixture {
         objects,
-        tip: Default::default(),
-        reads: Default::default(),
+        ..Default::default()
     });
     let metadata = TestMetadata::new().await;
     let store = metadata.open().await;

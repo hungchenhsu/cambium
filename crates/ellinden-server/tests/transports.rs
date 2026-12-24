@@ -489,6 +489,7 @@ async fn http_mcp_and_stock_git_share_live_authorization() {
     assert_eq!(write["result"]["isError"], false, "{write}");
     let write = &write["result"]["structuredContent"];
     assert_eq!(api.success(token, "write_changeset", change).await, *write);
+    assert_eq!(write["files"], json!([{"path":"README","size":6}]));
     let first = write["commit_id"].as_str().unwrap();
     let ephemeral = api.success(token, "create_ephemeral_branch", json!({"repository_id": repo, "name": "transport-ephemeral", "start_commit": first, "ttl_seconds": 60})).await;
     let branch_id = &ephemeral["branch_id"];
@@ -623,6 +624,33 @@ async fn http_mcp_and_stock_git_share_live_authorization() {
         )
         .await;
     assert_eq!(read["contents"], "hello\n");
+    let edit = json!({
+        "repository_id": repo, "branch": "transport-ephemeral",
+        "expected": {"kind":"at","object_id":first}, "message":"Edit the greeting",
+        "changes":[{"action":"edit","path":"README","edits":[{"old":"hello","new":"hi"}]}],
+        "idempotency_key":"edit-over-mcp"
+    });
+    let edited = api
+        .rpc(
+            token,
+            "tools/call",
+            json!({"name":"write_changeset","arguments":edit}),
+        )
+        .await;
+    let body = &edited["result"]["structuredContent"];
+    assert_eq!(
+        body["files"],
+        json!([{"path":"README","size":3,"previous_size":6}])
+    );
+    assert_eq!(api.success(token, "write_changeset", edit).await, *body);
+    let file = api
+        .success(
+            token,
+            "read_file",
+            json!({"repository_id":repo,"revision":body["commit_id"],"path":"README"}),
+        )
+        .await;
+    assert_eq!(file["contents"], "hi\n");
     api.success(token, "list_tree", json!({"repository_id": repo}))
         .await;
     assert_eq!(
