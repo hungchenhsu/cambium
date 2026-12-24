@@ -2499,6 +2499,15 @@ async fn a_branch_whose_late_push_was_skipped_cannot_be_extended() {
     )
     .await;
     error(extended, "branch_expired");
+    // The next pass finishes the recorded expiry although the clock is back.
+    fixture.app.run_lifecycle_once().await.unwrap();
+    let refs = fixture
+        .server
+        .backend
+        .list_refs(&fixture.new, &[])
+        .await
+        .unwrap();
+    assert!(refs.refs.iter().all(|r| r.name != "refs/heads/scratch"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
