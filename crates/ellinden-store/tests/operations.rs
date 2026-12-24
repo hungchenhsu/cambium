@@ -114,10 +114,12 @@ async fn reservations_survive_restart_and_stale_runs_cannot_overwrite_a_retry() 
             .code(),
         ErrorCode::IdempotencyKeyInUse
     );
+    assert_eq!(database.reservation_counts().await, (1, 1));
     store
         .finish_operation(&principal, &key, &second, Some(&completion), NOW + 7)
         .await
         .unwrap();
+    assert_eq!(database.reservation_counts().await, (1, 0));
     match store
         .claim_operation(&principal, &key, NOW + 8)
         .await

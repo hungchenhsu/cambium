@@ -41,7 +41,7 @@ fn fixture() -> Fixture {
         b"100644 inaccessible",
         b"120000 link",
         b"160000 sub",
-        b"100755 \xff",
+        b"100775 \xff",
     ] {
         tree.extend_from_slice(name);
         tree.push(0);
@@ -178,6 +178,11 @@ async fn edits_resolve_once_and_replay_the_same_bytes_and_errors() {
         let reply = write(flips(n), &format!("flips-{n}")).await;
         assert_eq!(reply.body["error"]["details"]["field"], field);
     }
+    let files: Vec<_> = (0..1001)
+        .map(|i| json!({"action":"edit","path":i.to_string(),"edits":[{"old":"a","new":"b"}]}))
+        .collect();
+    let reply = write(json!(files), "files").await;
+    assert_eq!(reply.body["error"]["details"]["field"], "changes");
     let both =
         json!([{"action":"edit","path":"gone","edits":[{"old":"a","old_b64":"YQ==","new":"b"}]}]);
     assert_eq!(

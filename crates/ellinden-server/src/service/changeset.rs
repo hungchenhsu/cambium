@@ -76,7 +76,18 @@ pub(super) async fn resolve(
     // Bounds the work of one request: sixteen passes over the largest file, and
     // thousands over an ordinary one.
     let mut search = 16 * limit;
-    let has_edits = changes.iter().any(|c| matches!(c, Change::Edit { .. }));
+    let edited = changes
+        .iter()
+        .filter(|c| matches!(c, Change::Edit { .. }))
+        .count();
+    // Each file costs several reads of the parent commit while the repository is locked.
+    if edited > 1000 {
+        return Err(ApiError::invalid(
+            "changes",
+            "Edit at most 1000 files at once; split the request",
+        ));
+    }
+    let has_edits = edited > 0;
     let mut seen = HashMap::new();
     let mut result = Vec::with_capacity(changes.len());
     for (i, change) in changes.iter().enumerate() {
@@ -142,15 +153,16 @@ pub(super) async fn resolve(
                     .await
                     .map_err(|e| path_error(e, &field))?;
                 let mode = match entry.mode {
-                    0o100755 => FileMode::Executable,
-                    // Old repositories also hold regular files as 100664.
-                    mode if mode & 0o170_000 == 0o100_000 => FileMode::Regular,
-                    _ => {
+                    // Old repositories also hold modes such as 100664 and 100775. As in Git,
+                    // only the owner's executable bit counts.
+                    mode if mode & 0o170_000 != 0o100_000 => {
                         return Err(ApiError::invalid(
                             &field,
                             "Choose a regular or executable file; links cannot be edited",
                         ));
                     }
+                    mode if mode & 0o100 != 0 => FileMode::Executable,
+                    _ => FileMode::Regular,
                 };
                 for (j, edit) in edits.iter().enumerate() {
                     search = search.checked_sub(bytes.len()).ok_or_else(|| {

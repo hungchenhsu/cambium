@@ -138,8 +138,19 @@ impl TestDatabase {
 
     /// Reads replay and copy-token counts from one snapshot, bypassing the store.
     pub async fn response_counts(&self) -> (i64, i64) {
-        let query =
-            "SELECT (SELECT count(*) FROM idempotency), (SELECT count(*) FROM internal_tokens)";
+        self.counts(
+            "SELECT (SELECT count(*) FROM idempotency), (SELECT count(*) FROM internal_tokens)",
+        )
+        .await
+    }
+
+    /// Idempotency records, and those that still hold what the operation saved.
+    pub async fn reservation_counts(&self) -> (i64, i64) {
+        self.counts("SELECT count(*), count(reservation_json) FROM idempotency")
+            .await
+    }
+
+    async fn counts(&self, query: &'static str) -> (i64, i64) {
         match &self.kind {
             Kind::Sqlite(directory) => {
                 let mut connection = sqlx::SqliteConnection::connect_with(

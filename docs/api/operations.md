@@ -86,11 +86,11 @@ that expectation across retries. A lost backend response can therefore yield
 the same write a second time. A completed response replays the original IDs.
 
 An edit reads the expected parent or the captured tip. It requires an existing
-branch and a regular or executable file. It preserves the mode. Directories,
-submodules and symlinks cannot be edited. Use each decoded path only once.
+branch and a regular or executable file, and an executable file stays executable.
+Directories, submodules and symlinks cannot be edited. Use each decoded path only once.
 Each edited result and the combined file contents must fit both the 16 MiB
 API limit and the backend commit limit. Excess size returns `payload_too_large`.
-One request can search 256 MiB, counting a file once per edit: 16 edits of a 16 MiB
+One request can edit 1000 files and search 256 MiB, counting a file once per edit: 16 edits of a 16 MiB
 file, or thousands of an ordinary one.
 An invalid edit returns `invalid_request` with the field and reason.
 
