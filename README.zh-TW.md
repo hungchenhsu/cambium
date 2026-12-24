@@ -1,6 +1,6 @@
 # Ellinden
 
-> **Pre-alpha。** Phase 1a 已包含 HTTP／MCP、signed Git 授權、持久化 idempotency，以及會回收無法到達資料的短命分支。可使用[本機 container quickstart](docs/quickstart.md) 試用；第一次從原始碼建置需要額外時間。正式部署所需工作仍列在 Phase 1b。
+> **Pre-alpha。** agent 層已經可以完整運作：HTTP／MCP、signed Git 授權、可安全重試的寫入、來源資訊，以及會回收無法到達資料的短命分支，metadata 可存在 SQLite 或 Postgres。可使用[本機 container quickstart](docs/quickstart.md) 試用；第一次從原始碼建置需要額外時間。請不要存放無法重建的資料：部署還不能搬到新的儲存格式（[路線圖](ROADMAP.md)，英文）。
 
 [English](README.md)
 
@@ -55,7 +55,7 @@ Ellinden 就是給大量 agent 用的那一層應用程式，架在可以替換�
 
 ## 路線圖
 
-1. **Agent 層。** 階段 1a 是五分鐘內就能試用的最小版本：租戶與 token、API 與 MCP server、不 checkout 的 changeset、短命分支，以及 git 存取，全部架在 Enroute 上。階段 1b 補上正式環境需要的基本功能。
+1. **Agent 層。** 租戶與 token、API 與 MCP server、不 checkout 的 changeset、短命分支，以及 git 存取，全部架在 Enroute 上（階段 1a，已完成）。正式環境需要的基本功能（階段 1b）接近完成，未完成的項目列在[路線圖](ROADMAP.md)（英文）。
 2. **Review 與合併政策（階段 3）。** 區分人與 agent 的身分、approval 綁定到特定 commit，並提供風險分級，以及讓外部 review 工具接入的政策 hook。
 3. **歷史查詢與規模化（階段 2）。** 用衍生資料索引支援 log、檔案歷史、blame 與搜尋，提供事件串流，並接上第二個儲存後端。
 

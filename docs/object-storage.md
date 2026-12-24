@@ -219,7 +219,8 @@ and S3 refused the made-up access key.
 Not tested:
 
 - The pinned Enroute 0.4.2 with any bucket.
-- AWS S3 itself and other providers, TLS endpoints, and workload credentials.
+- Reading and writing AWS S3, any other provider, or any endpoint over TLS, and
+  workload credentials.
 - Whether the service enforces conditional writes.
 - The `gs://` and `az://` stores that Enroute also accepts.
 - More than one Enroute node.

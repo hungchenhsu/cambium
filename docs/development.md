@@ -1,11 +1,7 @@
 # Development
 
-The workspace includes API and backend contracts, a SQLite metadata store,
-token delegation and authorization, CI, license checks, and reusable git path
-fixtures. The Enroute adapter, signed-hook translation, and shared operation
-layer are implemented, together with the HTTP/MCP binary and signed Git policy.
-The generation lifecycle and local container composition complete the Phase 1a
-slice. See the [container quickstart](quickstart.md) or [local setup](local-development.md).
+How to build, check and test the workspace. To run Ellinden, see the
+[container quickstart](quickstart.md) or [local setup](local-development.md).
 
 ## Prerequisites
 
@@ -13,12 +9,13 @@ slice. See the [container quickstart](quickstart.md) or [local setup](local-deve
   Clippy. The workspace uses edition 2024 and resolver 3.
 - Python **3.11.4 or later**, using only the standard library for policy checks.
 - Git for the path corpus tests. Git **2.50 or later** is the project baseline
-  because Phase 1a's Enroute integration requires it (ADR-0002).
+  because the Enroute integration requires it (ADR-0002).
 - `cargo-deny` **0.20.2**: `cargo install --locked cargo-deny --version 0.20.2`.
 
 Run commands below from the repository root. Cargo uses the pinned toolchain
 automatically; `rustup show` installs it if necessary. Commit `Cargo.lock` when
-dependencies change. All crates have `publish = false` during scaffolding.
+dependencies change. All crates have `publish = false`
+(ADR-0028).
 
 ## Workspace
 
@@ -38,8 +35,8 @@ The protocol crate validates typed IDs and byte-field pairs and owns the
 [OpenAPI description](api/openapi.json) from the MCP request schemas, the [typed success bodies](../crates/ellinden-server/src/responses.rs),
 and that registry; a test fails when the published file is stale. The backend crate defines object-safe storage
 and git policy traits, including the durable seal required by ADR-0013. The
-store crate implements SQLite migrations and tenant-scoped metadata and token
-operations. The server crate implements strict shared requests, repository and
+store crate implements SQLite and Postgres migrations and tenant-scoped metadata
+and token operations. The server crate implements strict shared requests, repository and
 identity operations, changesets, raw-object reads, durable idempotency, branch
 expiry, and recoverable generation compaction. The
 `ellinden` binary mounts those operations through HTTP and MCP and implements

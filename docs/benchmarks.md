@@ -79,6 +79,7 @@ M2 Max (12 logical CPUs, 32 GiB RAM), local disk, Darwin 25.6.0 arm64, Apple Git
 with pinned Enroute `0.3.0-cambium.2` (the same code as `0.3.0-ellinden.2`
 under its code-name label), nine measured runs per server and one
 warmup per server. Background activity and filesystem caches were uncontrolled.
+They predate the move to Enroute 0.4.2 and have not been repeated.
 
 | Server | Branch (ms) | Write (ms) | Clone (ms) |
 | --- | ---: | ---: | ---: |

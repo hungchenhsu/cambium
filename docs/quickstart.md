@@ -86,8 +86,8 @@ stock Git and prints a JSON result. The checkout is under `.ellinden-demo/` and
 contains `hello.txt`. It does not store the agent token in Git configuration.
 
 To connect another MCP client, use `http://127.0.0.1:8080/mcp` with an
-`Authorization: Bearer <token>` header. Credential provisioning is manual in
-Phase 1a. Every operation and its request schema are discoverable through
+`Authorization: Bearer <token>` header. Credential provisioning is manual.
+Every operation and its request schema are discoverable through
 `tools/list`; see the [HTTP/MCP contract](api/operations.md).
 
 ## Observe the lifecycle

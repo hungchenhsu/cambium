@@ -60,5 +60,4 @@ shape for each code, and `x-ellinden-error-codes` and `x-ellinden-warning-codes`
 repeat these tables. A test fails when the published file differs from the
 code; regenerate it with
 `ELLINDEN_UPDATE_OPENAPI=1 cargo test -p ellinden-server --lib openapi`.
-Success bodies are described in [operations](operations.md); they are not yet
-typed in the OpenAPI document.
+Success bodies are typed there too, and described in [operations](operations.md).
