@@ -95,7 +95,24 @@ impl App {
                 .await
                 .map_err(backend_error)?
         {
-            return Ok(None);
+            // A backup of the default branch's current tip means that a push may be about to
+            // move it away from there, so being contained in it protects nothing.
+            let moving = self
+                .store
+                .live_backups(
+                    &repo.tenant_id,
+                    &repo.id,
+                    &repo.default_branch,
+                    None,
+                    self.clock.now_ms(),
+                )
+                .await
+                .map_err(store_error)?
+                .iter()
+                .any(|b| b.start_commit == *default);
+            if !moving {
+                return Ok(None);
+            }
         }
         let existing = self
             .store

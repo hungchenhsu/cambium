@@ -34,7 +34,8 @@ named `refs/ellinden-backup/<branch ID>`, and records the original name with it.
   default branch, as after deleting a merged branch, or the same branch already has a
   live backup of the same commit that lasts almost as long as a new one would: a tenth
   of the time less, and at most one hour. For an ephemeral branch, a backup made before
-  the branch was created does not count.
+  the branch was created does not count. The default branch does not count while its own
+  current commit has a live backup: a push may be about to move it.
 - A backup lives seven days, or `branches.max_ttl_seconds` if that is shorter. The
   backup of an ephemeral branch does not outlive the deadline that the branch had when
   the backup was made. Extending or promoting the branch later does not extend it.
@@ -57,8 +58,9 @@ API operations write only to names under `refs/heads/`. There is one
 exception: a person with `repo:admin` may delete a backup with
 `git push <remote> :refs/ellinden-backup/<branch ID>`. That is for content that must not
 stay, such as a pushed secret. As with every deleted ref, the objects stay in storage until the next
-compaction. The push lands after Ellinden has allowed it, so from then on the backup no
-longer counts as one for later pushes, even if the deletion fails.
+compaction. The push lands after Ellinden has allowed it, so from then on later pushes and
+restores do not rely on the backup. Until the ref is gone it can still be listed and
+restored, and counts towards the limits.
 
 **Finding and restoring.** `list_branches` returns `backup_of` for a backup, and takes
 `backup_of` to list only the live backups of one branch. `restore_branch` (`repo:write`)

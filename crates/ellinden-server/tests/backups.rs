@@ -407,4 +407,21 @@ async fn only_commands_needing_a_new_backup_consume_capacity() {
     assert_eq!(judge(&[removal]).await, [None]);
     assert_eq!(judge(&commands[..1]).await, [None]);
     assert_eq!(list().await.len(), count + 1);
+
+    // Neither does the default branch while a push may be moving it away.
+    let main = "refs/heads/main";
+    backend.0.lock().unwrap().insert(main.into(), a.clone());
+    let rewrite = GitCommand {
+        name: main.into(),
+        old: Some(a.clone()),
+        new: Some(b.clone()),
+        force: true,
+    };
+    for (first, count) in [(None, 0), (Some(rewrite), 1)] {
+        assert_eq!(judge(first.as_slice()).await, vec![None; count]);
+        assert_eq!(judge(&commands[90..91]).await, [None]);
+        let input = json!({"repository_id":repo,"backup_of":"work-90"});
+        let backups = call("list_branches", input).await["branches"].clone();
+        assert_eq!(backups.as_array().unwrap().len(), count);
+    }
 }
