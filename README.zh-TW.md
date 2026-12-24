@@ -19,6 +19,18 @@ docker compose exec ellinden ellinden admin connect
 
 已經在用程式碼託管平台了嗎？請見[如何將 agent 的 commit 交給 Gitea 供人審查](docs/gitea-handoff.md)。
 
+## agent 能做什麼
+
+- **一個指令就能連上。** agent 只會看到自己的 token 能用的工具。
+- **只改檔案的一部分。** 只要送出要替換的內容，不必重送整個檔案。回應會附上修改前後的檔案大小，檔案被截斷時一看就知道。
+- **不 checkout 就能合併。** 衝突會以資料的形式傳回，agent 可以在下一次呼叫解決，也可以先試跑、看結果再合併。
+- **推錯了救得回來。** agent 不能改寫或刪除預設分支。其他分支被 push 改寫或刪除時，舊的 commit 最多保留七天，可以還原。
+- **直接讀歷史。** 不用 clone 就能列出 commit，也能只看某個檔案或目錄。
+- **可以放心重試。** 用同一個 key 重送寫入，不會寫進兩次。
+- **實驗完不留垃圾。** 短命分支到期就會刪除，並回收儲存空間。
+
+所有操作見 [API 說明](docs/api/operations.md)（英文）。
+
 ## 為什麼需要 Ellinden
 
 agent 建立 repo、分支和 commit 的速度，超過 git 託管服務當初的設計。現有的開源 server 分成兩類，各自只滿足大量 agent 的部分需求：
