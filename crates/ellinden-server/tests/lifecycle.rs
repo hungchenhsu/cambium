@@ -50,6 +50,8 @@ struct FaultBackend {
     block_next: AtomicBool,
     admitted: Notify,
     release: Notify,
+    /// Sets the clock when all refs of this repository are listed.
+    clock_jump: std::sync::Mutex<Option<(BackendRepositoryId, Arc<TestClock>, i64)>>,
 }
 
 #[async_trait]
@@ -124,6 +126,12 @@ impl Backend for FaultBackend {
         prefixes: &[String],
     ) -> Result<RefSnapshot, BackendError> {
         self.list_refs_calls.fetch_add(1, Ordering::SeqCst);
+        if prefixes.is_empty()
+            && let Some((repository, clock, now_ms)) = &*self.clock_jump.lock().unwrap()
+            && repository == id
+        {
+            clock.0.store(*now_ms, Ordering::SeqCst);
+        }
         self.backend.list_refs(id, prefixes).await
     }
     async fn update_refs(
@@ -1171,6 +1179,7 @@ fn faults(backend: ellinden_backend_enroute::EnrouteBackend) -> Arc<FaultBackend
         block_next: AtomicBool::new(false),
         admitted: Notify::new(),
         release: Notify::new(),
+        clock_jump: std::sync::Mutex::new(None),
     })
 }
 fn fast_app(
@@ -2440,6 +2449,65 @@ async fn reconciliation_regression_restores_snapshot_and_removes_late_creation()
                 .any(|r| r.name == "refs/heads/created-late")
         );
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires ENROUTE_BIN pointing to the pinned patched backend"]
+async fn a_branch_whose_late_push_was_skipped_cannot_be_extended() {
+    let fixture = ReconciliationFixture::start_with_ephemeral(true).await;
+    let late = fixture.write_old("late value").await;
+    fixture
+        .server
+        .backend
+        .update_refs(
+            &fixture.old,
+            &[RefUpdate {
+                name: "refs/heads/scratch".into(),
+                expected: RefExpectation::Any,
+                new: Some(late),
+            }],
+        )
+        .await
+        .unwrap();
+    // Reconciliation lists the old generation and then decides which branches
+    // have expired. Only that decision sees a clock past the deadline.
+    fixture.clock.0.store(NOW + 10, Ordering::SeqCst);
+    *fixture.backend.clock_jump.lock().unwrap() =
+        Some((fixture.old.clone(), fixture.clock.clone(), NOW + 5000));
+    fixture.app.run_lifecycle_once().await.unwrap();
+    assert_eq!(fixture.clock.now_ms(), NOW + 5000);
+    *fixture.backend.clock_jump.lock().unwrap() = None;
+    fixture.clock.0.store(NOW + 20, Ordering::SeqCst);
+    let branches = success(
+        call(
+            &fixture.app,
+            &fixture.token,
+            "list_branches",
+            json!({"repository_id": fixture.repo}),
+        )
+        .await,
+    );
+    let extended = call(
+        &fixture.app,
+        &fixture.token,
+        "extend_branch",
+        json!({
+            "repository_id": fixture.repo,
+            "branch_id": branches["branches"][0]["branch_id"],
+            "ttl_seconds": 60
+        }),
+    )
+    .await;
+    error(extended, "branch_expired");
+    // The next pass finishes the recorded expiry although the clock is back.
+    fixture.app.run_lifecycle_once().await.unwrap();
+    let refs = fixture
+        .server
+        .backend
+        .list_refs(&fixture.new, &[])
+        .await
+        .unwrap();
+    assert!(refs.refs.iter().all(|r| r.name != "refs/heads/scratch"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

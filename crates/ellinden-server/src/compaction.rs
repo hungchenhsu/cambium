@@ -666,14 +666,24 @@ impl App {
             .ok_or_else(internal)?;
         for (name, id) in owners {
             let id: BranchId = serde_json::from_value(id.clone()).map_err(|_| internal())?;
-            let branch = self
-                .store
-                .get_branch(&record.tenant_id, &record.repository_id, &id)
-                .await
-                .map_err(store_error)?;
-            if matches!(branch.state.as_str(), "expiring" | "expired")
-                || (branch.state == "active" && branch.expires_at_ms <= self.clock.now_ms())
-            {
+            let read = || {
+                self.store
+                    .get_branch(&record.tenant_id, &record.repository_id, &id)
+            };
+            let mut branch = read().await.map_err(store_error)?;
+            let decision_ms = self.clock.now_ms();
+            if branch.state == "active" && branch.expires_at_ms <= decision_ms {
+                // Record the expiry before acting on it. If this clock reading was
+                // ahead, the branch can no longer be extended after its late pushes
+                // were skipped. The caller holds no repository lock; the store's
+                // conditional update decides against a concurrent extension.
+                self.store
+                    .begin_branch_expiry(&record.tenant_id, &id, decision_ms)
+                    .await
+                    .map_err(store_error)?;
+                branch = read().await.map_err(store_error)?;
+            }
+            if matches!(branch.state.as_str(), "expiring" | "expired") {
                 skipped.insert(name.clone());
             }
         }
