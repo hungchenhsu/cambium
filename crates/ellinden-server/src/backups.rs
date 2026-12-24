@@ -211,7 +211,7 @@ impl App {
         {
             return Err(ApiError::invalid(
                 "branch_id",
-                "A newer ephemeral branch uses this name. Fetch the backup under another name",
+                "A newer ephemeral branch uses this name. Restore a newer backup, or fetch this one under another name",
             ));
         }
         let success = json!(RestoredBranch {
