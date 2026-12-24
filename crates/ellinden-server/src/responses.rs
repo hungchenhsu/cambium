@@ -183,6 +183,38 @@ pub(crate) struct FileBody {
 }
 
 #[derive(Serialize, JsonSchema)]
+pub(crate) struct CommitSignature {
+    pub name: String,
+    pub email: String,
+    pub time: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub(crate) struct CommitEntry {
+    pub commit_id: ObjectId,
+    pub parent_commit_ids: Vec<ObjectId>,
+    pub tree_id: ObjectId,
+    pub author: CommitSignature,
+    pub committer: CommitSignature,
+    pub message: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub message_truncated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Actor")]
+    pub recorded_by: Option<Actor>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub(crate) struct CommitsBody {
+    pub commits: Vec<CommitEntry>,
+    pub revision: ObjectId,
+    pub truncated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String")]
+    pub next_page_token: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct TreeBody {
     pub entries: Vec<Entry>,
     pub revision: ObjectId,
@@ -294,6 +326,7 @@ pub(crate) fn schema_for_operation(name: &str) -> Value {
         "write_changeset" => schema::<ChangesetBody>(),
         "get_commit_provenance" => schema::<ProvenanceBody>(),
         "read_file" => schema::<FileBody>(),
+        "list_commits" => schema::<CommitsBody>(),
         "list_tree" => schema::<TreeBody>(),
         "diff" => schema::<DiffBody>(),
         "get_reclamation" => schema::<ReclamationBody>(),

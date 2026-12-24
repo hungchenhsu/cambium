@@ -80,6 +80,7 @@ async fn success_bodies_match_the_pre_schema_wire_fixtures() {
             .record("read_file", json!({"repository_id":repo,"path":path}))
             .await;
     }
+    capture.record("list_commits", r.clone()).await;
     capture.record("list_tree", r.clone()).await;
     capture
         .record(

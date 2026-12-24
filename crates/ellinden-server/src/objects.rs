@@ -1,5 +1,7 @@
 //! Byte-preserving views computed from verified raw git objects (ADR-0007).
 
+mod history;
+
 use std::collections::BTreeMap;
 
 use ellinden_backend::{Backend, BackendError, BackendRepositoryId, ObjectKind, RawObject};

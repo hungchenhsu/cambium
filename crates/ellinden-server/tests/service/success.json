@@ -218,6 +218,56 @@
       "truncated": false
     }
   ],
+  "list_commits": [
+    {
+      "commits": [
+        {
+          "author": {
+            "email": "fixture@example.invalid",
+            "name": "Fixture",
+            "time": "2025-01-01T00:00:00Z"
+          },
+          "commit_id": "8249d963f83efd324b5c83af860464bb99cd7224",
+          "committer": {
+            "email": "fixture@example.invalid",
+            "name": "Fixture",
+            "time": "2025-01-01T00:00:00Z"
+          },
+          "message": "fixture\n",
+          "parent_commit_ids": [
+            "08fed601a76966314870e391afc718d0c5764719"
+          ],
+          "recorded_by": {
+            "identity_id": "idn_00000000000000000000000001",
+            "kind": "human"
+          },
+          "tree_id": "58431916a80040e9a2173d464437f57e08f1c810"
+        },
+        {
+          "author": {
+            "email": "fixture@example.invalid",
+            "name": "Fixture",
+            "time": "2025-01-01T00:00:00Z"
+          },
+          "commit_id": "08fed601a76966314870e391afc718d0c5764719",
+          "committer": {
+            "email": "fixture@example.invalid",
+            "name": "Fixture",
+            "time": "2025-01-01T00:00:00Z"
+          },
+          "message": "fixture\n",
+          "parent_commit_ids": [],
+          "recorded_by": {
+            "identity_id": "idn_00000000000000000000000001",
+            "kind": "human"
+          },
+          "tree_id": "2e3febedccb937c83445798fdb18b06d6182ed8d"
+        }
+      ],
+      "revision": "8249d963f83efd324b5c83af860464bb99cd7224",
+      "truncated": false
+    }
+  ],
   "list_repositories": [
     {
       "repositories": [
