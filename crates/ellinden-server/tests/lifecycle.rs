@@ -223,6 +223,15 @@ impl Backend for FaultBackend {
     ) -> Result<bool, BackendError> {
         self.backend.is_ancestor(id, a, b).await
     }
+    async fn merge_bases(
+        &self,
+        id: &BackendRepositoryId,
+        a: &ObjectId,
+        b: &ObjectId,
+    ) -> Result<MergeBases, BackendError> {
+        self.backend.merge_bases(id, a, b).await
+    }
+
     async fn create_commit(
         &self,
         id: &BackendRepositoryId,

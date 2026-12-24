@@ -105,7 +105,7 @@ What people report about agents and git, answered before the preview ([ADR-0035]
 - [x] Connect an agent with one command, and list only the tools its token may call ([quickstart](docs/quickstart.md#connect-your-agent), [check](scripts/verify_connect.py))
 - [x] Import an existing repository with documented steps, checked in CI ([steps](docs/quickstart.md#bring-an-existing-repository))
 - [x] Edit part of a file without resending it ([operation](docs/api/operations.md#write-and-read))
-- [ ] Merge a branch without a checkout, with conflicts reported as data
+- [x] Merge a branch without a checkout, with conflicts reported as data ([operation](docs/api/operations.md#merge-a-branch))
 - [x] Keep agents from rewriting or deleting the default branch by accident, and make a moved branch recoverable ([how](docs/branch-lifecycle.md#recover-a-rewritten-or-deleted-branch))
 - [x] Read the commit log without a clone ([operation](docs/api/operations.md#commit-history))
 

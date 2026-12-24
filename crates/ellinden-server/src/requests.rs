@@ -1,5 +1,8 @@
 //! HTTP and MCP decode the same strict request shapes.
 
+mod merge;
+pub use merge::{MergeBranch, Resolution, Side};
+
 use ellinden_backend::FileMode;
 use ellinden_protocol::{
     BranchId, CompactionId, IdentityId, IdentityKind, ObjectId, RepositoryId, Scope, TokenId,
@@ -38,6 +41,7 @@ pub enum Operation {
     PromoteBranch(Branch),
     RestoreBranch(Branch),
     WriteChangeset(Box<WriteChangeset>),
+    MergeBranch(Box<MergeBranch>),
     ReadFile(ReadFile),
     GetCommitProvenance(CommitProvenance),
     ListCommits(ListCommits),
@@ -66,7 +70,12 @@ pub fn required_scope(name: &str) -> Scope {
         | "diff"
         // Any token may mint a narrower one for its own identity.
         | "mint_token" => Scope::RepoRead,
-        "write_changeset" | "create_ephemeral_branch" | "extend_branch" | "promote_branch" | "restore_branch" => {
+        "write_changeset"
+        | "merge_branch"
+        | "create_ephemeral_branch"
+        | "extend_branch"
+        | "promote_branch"
+        | "restore_branch" => {
             Scope::RepoWrite
         }
         "create_repository" | "delete_repository" | "request_compaction" => Scope::RepoAdmin,
@@ -88,6 +97,7 @@ impl Operation {
             Self::ListBranches(v) => Some(&v.repository_id),
             Self::ExtendBranch(v) => Some(&v.repository_id),
             Self::WriteChangeset(v) => Some(&v.repository_id),
+            Self::MergeBranch(v) => Some(&v.repository_id),
             Self::ReadFile(v) => Some(&v.repository_id),
             Self::GetCommitProvenance(v) => Some(&v.repository_id),
             Self::ListCommits(v) => Some(&v.repository_id),
@@ -114,6 +124,7 @@ impl Operation {
             Self::PromoteBranch(_) => "promote_branch",
             Self::RestoreBranch(_) => "restore_branch",
             Self::WriteChangeset(_) => "write_changeset",
+            Self::MergeBranch(_) => "merge_branch",
             Self::ReadFile(_) => "read_file",
             Self::GetCommitProvenance(_) => "get_commit_provenance",
             Self::ListCommits(_) => "list_commits",

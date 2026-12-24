@@ -81,7 +81,11 @@ impl Backend for FaultBackend {
         id: &BackendRepositoryId,
         updates: &[RefUpdate],
     ) -> Result<Vec<RefOutcome>, BackendError> {
-        self.backend.update_refs(id, updates).await
+        let result = self.backend.update_refs(id, updates).await?;
+        if self.lose_next_response.swap(false, Ordering::SeqCst) {
+            return Err(BackendError::Unavailable);
+        }
+        Ok(result)
     }
     async fn read_object(
         &self,
@@ -98,6 +102,15 @@ impl Backend for FaultBackend {
     ) -> Result<bool, BackendError> {
         self.backend.is_ancestor(id, a, b).await
     }
+    async fn merge_bases(
+        &self,
+        id: &BackendRepositoryId,
+        a: &ObjectId,
+        b: &ObjectId,
+    ) -> Result<MergeBases, BackendError> {
+        self.backend.merge_bases(id, a, b).await
+    }
+
     async fn create_commit(
         &self,
         id: &BackendRepositoryId,
@@ -731,3 +744,6 @@ async fn a_large_tree_warning_limit_preserves_the_applied_commit_and_replay() {
 
 #[path = "service/wire_fixtures.rs"]
 mod wire_fixtures;
+
+#[path = "service/merge_enroute.rs"]
+mod merge_enroute;

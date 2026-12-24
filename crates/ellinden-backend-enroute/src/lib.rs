@@ -5,8 +5,8 @@ use std::{sync::Arc, time::Duration};
 use async_trait::async_trait;
 use ellinden_backend::{
     Backend, BackendError, BackendRepositoryId, Capabilities, CommitRequest, CommitResult,
-    FileChange, FileMode, GitIdentity, GitRef, ObjectFormat, ObjectKind, RawObject, RefCopy,
-    RefExpectation, RefOutcome, RefRejection, RefSnapshot, RefUpdate, RepositoryPage,
+    FileChange, FileMode, GitIdentity, GitRef, MergeBases, ObjectFormat, ObjectKind, RawObject,
+    RefCopy, RefExpectation, RefOutcome, RefRejection, RefSnapshot, RefUpdate, RepositoryPage,
 };
 use ellinden_protocol::ObjectId;
 use prost::Message as _;
@@ -509,6 +509,32 @@ impl Backend for EnrouteBackend {
             .map_err(map_status)?
             .into_inner()
             .is_ancestor)
+    }
+
+    async fn merge_bases(
+        &self,
+        id: &BackendRepositoryId,
+        a: &ObjectId,
+        b: &ObjectId,
+    ) -> Result<MergeBases, BackendError> {
+        let result = ObjectServiceClient::new(self.channel.clone())
+            .find_merge_bases(api::FindMergeBasesRequest {
+                repo: Some(key(id)),
+                commit_id_a: Some(oid(a)),
+                commit_id_b: Some(oid(b)),
+                ..Default::default()
+            })
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(MergeBases {
+            bases: result
+                .base_commit_ids
+                .into_iter()
+                .map(|id| required_oid(Some(id)))
+                .collect::<Result<_, _>>()?,
+            incomplete: result.exhausted,
+        })
     }
 
     async fn create_commit(

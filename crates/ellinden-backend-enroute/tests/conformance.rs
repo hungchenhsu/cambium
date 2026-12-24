@@ -116,6 +116,15 @@ impl Backend for Broken {
         }
         self.inner.is_ancestor(id, ancestor, descendant).await
     }
+    async fn merge_bases(
+        &self,
+        id: &BackendRepositoryId,
+        a: &ObjectId,
+        b: &ObjectId,
+    ) -> Result<MergeBases, BackendError> {
+        self.inner.merge_bases(id, a, b).await
+    }
+
     async fn create_commit(
         &self,
         id: &BackendRepositoryId,

@@ -97,6 +97,14 @@ impl Backend for Refs {
     ) -> Result<bool, BackendError> {
         Ok(old == new)
     }
+    async fn merge_bases(
+        &self,
+        _: &BackendRepositoryId,
+        _: &ObjectId,
+        _: &ObjectId,
+    ) -> Result<MergeBases, BackendError> {
+        unreachable!()
+    }
     async fn update_refs(
         &self,
         _: &BackendRepositoryId,

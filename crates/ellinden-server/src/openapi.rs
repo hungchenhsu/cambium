@@ -237,6 +237,7 @@ fn tag(name: &str) -> &'static str {
         | "promote_branch"
         | "restore_branch" => "branches",
         "write_changeset"
+        | "merge_branch"
         | "read_file"
         | "list_commits"
         | "list_tree"

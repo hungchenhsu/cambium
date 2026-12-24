@@ -9,9 +9,9 @@ use ellinden_protocol::ObjectId;
 use sha1::{Digest as _, Sha1};
 use unicode_normalization::UnicodeNormalization as _;
 
-const MAX_ENTRIES: usize = 100_000;
-const MAX_DEPTH: usize = 256;
-const MAX_PATH_BYTES: usize = 65_536;
+pub(crate) const MAX_ENTRIES: usize = 100_000;
+pub(crate) const MAX_DEPTH: usize = 256;
+pub(crate) const MAX_PATH_BYTES: usize = 65_536;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TreeEntry {
@@ -102,7 +102,7 @@ impl GitObjects<'_> {
         Err(invalid("revision", "Tag chain exceeds the traversal limit"))
     }
 
-    async fn entries(&self, tree: &ObjectId) -> Result<Vec<TreeEntry>, BackendError> {
+    pub(crate) async fn entries(&self, tree: &ObjectId) -> Result<Vec<TreeEntry>, BackendError> {
         let object = self.read(tree).await?;
         if object.kind != ObjectKind::Tree {
             return Err(BackendError::Internal);

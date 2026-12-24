@@ -131,6 +131,15 @@ impl Backend for Recorder {
     ) -> Result<bool, BackendError> {
         Err(BackendError::Internal)
     }
+    async fn merge_bases(
+        &self,
+        _: &BackendRepositoryId,
+        _: &ObjectId,
+        _: &ObjectId,
+    ) -> Result<MergeBases, BackendError> {
+        Err(BackendError::Internal)
+    }
+
     async fn create_commit(
         &self,
         _: &BackendRepositoryId,

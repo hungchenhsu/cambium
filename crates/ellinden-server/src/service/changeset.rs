@@ -220,6 +220,17 @@ fn replace(
     available: usize,
     limit: usize,
 ) -> Result<Vec<u8>, ApiError> {
+    replace_tracking(bytes, edit, field, available, limit, |_, _| {})
+}
+
+pub(super) fn replace_tracking(
+    bytes: &[u8],
+    edit: &Edit,
+    field: &str,
+    available: usize,
+    limit: usize,
+    mut copied: impl FnMut(std::ops::Range<usize>, usize),
+) -> Result<Vec<u8>, ApiError> {
     let old = &decode_pair(
         edit.old.as_deref(),
         edit.old_b64.as_deref(),
@@ -282,10 +293,12 @@ fn replace(
     let mut result = Vec::with_capacity(size);
     let mut start = 0;
     for offset in matches {
+        copied(start..offset, result.len());
         result.extend_from_slice(&bytes[start..offset]);
         result.extend_from_slice(new);
         start = offset + old.len();
     }
+    copied(start..bytes.len(), result.len());
     result.extend_from_slice(&bytes[start..]);
     Ok(result)
 }
