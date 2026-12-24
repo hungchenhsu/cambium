@@ -135,7 +135,10 @@ impl Backend for Refs {
         _: &BackendRepositoryId,
         _: &ObjectId,
     ) -> Result<RawObject, BackendError> {
-        unreachable!()
+        Ok(RawObject {
+            kind: ObjectKind::Commit,
+            bytes: vec![],
+        })
     }
     async fn create_commit(
         &self,
@@ -371,4 +374,28 @@ async fn only_commands_needing_a_new_backup_consume_capacity() {
     .await;
     assert_eq!(restored["commit_id"], json!(a));
     assert_eq!(backend.0.lock().unwrap().get(&commands[0].name), Some(&a));
+
+    // A newer ephemeral branch of the same name does not take over older backups, and
+    // gets its own when it is deleted.
+    let older = list().await;
+    backend.0.lock().unwrap().remove(&commands[0].name);
+    clock.0.fetch_add(1, Ordering::SeqCst);
+    call(
+        "create_ephemeral_branch",
+        json!({"repository_id":repo,"name":"work-0","start_commit":a}),
+    )
+    .await;
+    let restore = async |backup: &Value| {
+        let input = json!({"repository_id":repo,"branch_id":backup["branch_id"]});
+        app.call(token.clone(), "restore_branch".into(), input, None)
+            .await
+            .status
+    };
+    assert_eq!(restore(&older[0]).await, 400);
+    assert_eq!(judge(&commands[..1]).await, [None]);
+    backend.0.lock().unwrap().remove(&commands[0].name);
+    let all = list().await;
+    assert_eq!(all.len(), older.len() + 1);
+    let own = all.iter().find(|b| !older.contains(b)).unwrap();
+    assert_eq!(restore(own).await, 200);
 }

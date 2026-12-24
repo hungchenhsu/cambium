@@ -110,22 +110,27 @@ impl App {
             .map_err(store_error)?;
         let mut expires_at_ms =
             self.branch_deadline(self.lifecycle.max_ttl_seconds.min(7 * 24 * 3600))?;
+        let mut since = i64::MIN;
         if let Some(owner) = self
             .store
             .branch_owner(&repo.tenant_id, &repo.id, name)
             .await
             .map_err(store_error)?
         {
+            // An older backup belongs to an earlier branch of this name, and could not be
+            // restored onto this one.
+            since = owner.created_at_ms;
             if owner.state != "active" {
                 return Err(ApiError::new(ErrorCode::RepositoryBusy));
             }
             expires_at_ms = expires_at_ms.min(owner.expires_at_ms);
         }
         let grace = ((expires_at_ms - self.clock.now_ms()) / 10).clamp(0, REUSE_MS);
-        if existing
-            .iter()
-            .any(|b| refs.get(&b.name) == Some(old) && b.expires_at_ms >= expires_at_ms - grace)
-        {
+        if existing.iter().any(|b| {
+            refs.get(&b.name) == Some(old)
+                && b.expires_at_ms >= expires_at_ms - grace
+                && b.created_at_ms >= since
+        }) {
             return Ok(None);
         }
         let id = BranchId::new();

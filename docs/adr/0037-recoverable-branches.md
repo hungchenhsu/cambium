@@ -33,7 +33,8 @@ named `refs/ellinden-backup/<branch ID>`, and records the original name with it.
 - **No backup is made when nothing would be lost:** the old commit is contained in the
   default branch, as after deleting a merged branch, or the same branch already has a
   live backup of the same commit that lasts almost as long as a new one would: a tenth
-  of the time less, and at most one hour.
+  of the time less, and at most one hour. For an ephemeral branch, a backup made before
+  the branch was created does not count.
 - A backup lives seven days, or `branches.max_ttl_seconds` if that is shorter. The
   backup of an ephemeral branch does not outlive the deadline that the branch had when
   the backup was made. Extending or promoting the branch later does not extend it.
