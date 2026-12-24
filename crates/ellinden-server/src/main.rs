@@ -20,8 +20,8 @@ use ellinden_store::{Bootstrap, ConnectAgent, MintToken, StoreError, compaction:
 use serde_json::{Value, json};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-// musl's allocator takes one lock for all threads, which made concurrent requests
-// up to 14 times slower in the container images (docs/benchmarks.md).
+// musl's own allocator is slow for this server, above all for concurrent requests
+// (docs/benchmarks.md). Only the container images are musl builds.
 #[cfg(target_env = "musl")]
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;

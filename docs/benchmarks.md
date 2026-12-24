@@ -89,16 +89,23 @@ They predate the move to Enroute 0.4.2 and have not been repeated.
 
 ## Allocator in the container images
 
-The images' `ellinden` is a static musl program. musl's own allocator takes one
-lock for all threads, so the server uses mimalloc there. The native archives
-link glibc or the platform's C library and keep its allocator. SQLite's C code
-still allocates through musl.
+The images' `ellinden` is a static musl program. musl's own allocator is slow for
+this server, in part because it takes one lock for all threads, so the server
+uses mimalloc there. The native archives link glibc or the platform's C library
+and keep its allocator. SQLite's C code still allocates through musl.
 
-Measured on 2026-12-24 on GitHub's 4-CPU `ubuntu-24.04` (amd64) and
+musl's allocator is hardened against memory errors in the program, and mimalloc by
+default is not. The server handles credentials, so it uses mimalloc's `secure`
+option, which checks for double frees and corrupted free lists.
+
+These are one-off measurements; the pull request that added mimalloc has the
+scripts. They were made on 2026-12-24 on GitHub's 4-CPU `ubuntu-24.04` (amd64) and
 `ubuntu-24.04-arm` (arm64) runners, with `wrk` on the same machine, images built
-from commit `f2263cd` with and without mimalloc, SQLite, and one repository of 1,001
+from commit `f2263cd` with and without mimalloc, SQLite, and one repository of 1,002
 files. Each cell is the median requests per second of three 8-second runs, musl's
-allocator first and mimalloc second. The order alternated between rounds. No request failed.
+allocator first and mimalloc without `secure` second. The order alternated between
+rounds. No request failed. The rounds of `get_repository` overlap at 64 connections
+on amd64.
 
 | Operation | Connections | amd64 | arm64 |
 | --- | ---: | ---: | ---: |
@@ -118,5 +125,12 @@ allocator first and mimalloc second. The order alternated between rounds. No req
 | `list_commits`, 30 commits | 64 | 375 → 481 | 297 → 437 |
 | `list_commits`, 30 commits | 512 | 283 → 426 | 246 → 378 |
 
-The cost is memory: after the load, the server held 72 to 81 MiB instead of 41 to
-53 MiB, and its peak was up to 158 MiB instead of 86 MiB. Writes were not measured.
+A second run compared mimalloc with and without `secure`, at 64 and 512 connections
+and without `list_commits`. With `secure`, the medians were between 14% lower and 5%
+higher: up to 14% lower for `list_tree` and 11% for `tools/list` and `get_repository`,
+and within 9% for `read_file`.
+
+The cost is memory. In the first run the server held 25 to 27 MiB when idle instead of
+10 to 13 MiB, and 72 to 81 MiB after the load instead of 41 to 53 MiB. In the second
+run it held 117 to 133 MiB after the load, and 126 to 148 MiB with `secure`; the
+highest peak was 166 MiB. Writes were not measured.
