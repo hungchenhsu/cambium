@@ -74,7 +74,7 @@ fn fixture(base: &[File<'_>], target: &[File<'_>], source: &[File<'_>]) -> Fixtu
     let mut commit = |files: &[File<'_>], msg: &str| -> ObjectId {
         let root = tree(&mut objects, files);
         let bytes = format!(
-            "tree {root}\nauthor Test <test@example.invalid> 1 +0000\ncommitter Test <test@example.invalid> 1 +0000\n\n{msg}\n"
+            "tree {root}\nauthor Test <testFILEexample.invalid> 1 +0000\ncommitter Test <test@example.invalid> 1 +0000\n\n{msg}\n"
         );
         insert(&mut objects, ObjectKind::Commit, bytes.into_bytes())
             .to_string()
@@ -292,6 +292,8 @@ async fn conflicts_and_cumulative_resolutions_are_bound_to_both_tips() {
             (b"text", FILE, b"x"),
             (b"bin", EXEC, b"\0"),
             (b"gone", FILE, b"x"),
+            (b"kept", EXEC, b"x"),
+            (b"mode", 0o100664, b"x"),
             (b"link", 0o120000, b"old"),
             (b"sub", 0o160000, b"old"),
         ],
@@ -299,6 +301,8 @@ async fn conflicts_and_cumulative_resolutions_are_bound_to_both_tips() {
             (b"text", FILE, b"left"),
             (b"bin", EXEC, b"\0l"),
             (b"gone", FILE, b"left"),
+            (b"kept", EXEC, b"left"),
+            (b"mode", 0o100664, b"x"),
             (b"link", 0o120000, b"l"),
             (b"sub", 0o160000, b"l"),
             (b"add", FILE, b"l"),
@@ -308,6 +312,8 @@ async fn conflicts_and_cumulative_resolutions_are_bound_to_both_tips() {
         &[
             (b"text", FILE, b"right"),
             (b"bin", 0o100775, b"\0r"),
+            // Another spelling of the same mode is not a change.
+            (b"mode", FILE, b"x"),
             (b"link", 0o120000, b"r"),
             (b"sub", 0o160000, b"r"),
             (b"add", FILE, b"r"),
@@ -331,13 +337,14 @@ async fn conflicts_and_cumulative_resolutions_are_bound_to_both_tips() {
             "directory_and_file",
             "directory_and_file",
             "modified_and_deleted",
+            "modified_and_deleted",
             "type",
             "submodule",
             "content"
         ]
     );
     let marked = "<<<<<<< target\nleft\n=======\nright\n>>>>>>> source\n";
-    assert_eq!(conflicts[7]["hunks"], json!([{"contents":marked}]));
+    assert_eq!(conflicts[8]["hunks"], json!([{"contents":marked}]));
     let take = |path: &str, side: &str| json!({"action":"take","path":path,"side":side});
     let edit = json!({"action":"edit","path":"text","edits":[{"old":marked,"new":"combined"}]});
     case.refuses(json!({"resolutions":[edit]}), "invalid_request")
@@ -359,15 +366,16 @@ async fn conflicts_and_cumulative_resolutions_are_bound_to_both_tips() {
     let partial = case
         .call(case.resolve(json!([edit, take("gone", "source")])))
         .await;
-    assert_eq!(partial.body["conflict_count"], 6);
+    assert_eq!(partial.body["conflict_count"], 7);
     assert!(case.backend.attempts.lock().unwrap().is_empty());
-    let request=case.squash(case.resolve(json!([edit,take("gone","source"),take("sub","target"),take("file","target"),{"action":"put","path":"bin","contents":"tool"},{"action":"delete","path":"dir"},{"action":"put","path":"add","contents":"ok","mode":"executable"},{"action":"delete","path":"link"}]))).await;
-    assert_eq!(request.changes.len(), 6);
+    let request=case.squash(case.resolve(json!([edit,take("gone","source"),take("sub","target"),take("file","target"),{"action":"put","path":"bin","contents":"tool"},{"action":"delete","path":"dir"},{"action":"put","path":"add","contents":"ok","mode":"executable"},{"action":"delete","path":"link"},{"action":"put","path":"kept","contents":"tool"}]))).await;
+    assert_eq!(request.changes.len(), 7);
     for (path, contents, mode) in [
         ("add", "ok", FileMode::Executable),
         ("text", "combined", FileMode::Regular),
         // A put without a mode keeps the file executable.
         ("bin", "tool", FileMode::Executable),
+        ("kept", "tool", FileMode::Executable),
     ] {
         assert!(request.changes.contains(&FileChange::Put {
             path: path.as_bytes().to_vec(),
@@ -570,15 +578,21 @@ async fn taking_a_replacement_directory_uses_exactly_the_chosen_subtree() {
 
 #[tokio::test]
 async fn files_too_large_to_compare_are_conflicts() {
-    let lines = |first: &str, count: usize| format!("{first}\n{}", "x\n".repeat(count - 1));
-    let sides = |count| ["b", "t", "s"].map(|first| lines(first, count).into_bytes());
-    let ([b, t, s], [b2, t2, s2]) = (sides(20_000), sides(20_001));
-    let case = Case::new(fixture(
-        &[(b"fits", FILE, &b), (b"long", FILE, &b2)],
-        &[(b"fits", FILE, &t), (b"long", FILE, &t2)],
-        &[(b"fits", FILE, &s), (b"long", FILE, &s2)],
-    ))
-    .await;
+    let lines = |count: usize| {
+        ["b", "t", "s"].map(|first| format!("{first}\n{}", "x\n".repeat(count - 1)).into_bytes())
+    };
+    let wide = ["b", "t", "s"].map(|first| first.repeat(1024 * 1024 + 1).into_bytes());
+    let (full, long, small) = (lines(20_000), lines(20_001), lines(1));
+    // Five files of the largest size use up the work that one merge may do.
+    let names = ["0long", "0wide", "a0", "a1", "a2", "a3", "a4", "small"];
+    let contents = [&long, &wide, &full, &full, &full, &full, &full, &small];
+    let [base, target, source] = [0, 1, 2].map(|side| {
+        let files = names.iter().zip(contents);
+        files
+            .map(|(name, sides)| (name.as_bytes(), FILE, sides[side].as_slice()))
+            .collect::<Vec<File<'_>>>()
+    });
+    let case = Case::new(fixture(&base, &target, &source)).await;
     let reply = case.call(json!({})).await.body;
     let kinds: Vec<_> = reply["conflicts"]
         .as_array()
@@ -586,15 +600,21 @@ async fn files_too_large_to_compare_are_conflicts() {
         .iter()
         .map(|c| (c["path"].as_str().unwrap(), c["kind"].as_str().unwrap()))
         .collect();
-    assert_eq!(kinds, [("fits", "content"), ("long", "too_large")]);
-    let edit = json!({"action":"edit","path":"long","edits":[{"old":"t","new":"b"}]});
+    let expected: Vec<_> = (0..8)
+        .map(|i| {
+            let fits = (2..7).contains(&i);
+            (names[i], if fits { "content" } else { "too_large" })
+        })
+        .collect();
+    assert_eq!(kinds, expected);
+    let edit = json!({"action":"edit","path":"0long","edits":[{"old":"t","new":"b"}]});
     case.refuses(case.resolve(json!([edit])), "invalid_request")
         .await;
-    let request = case
-        .squash(case.resolve(json!([
-            {"action":"take","path":"fits","side":"target"},
-            {"action":"take","path":"long","side":"source"}
-        ])))
-        .await;
+    let take = |name: &&str| {
+        let side = if *name == "0long" { "source" } else { "target" };
+        json!({"action":"take","path":name,"side":side})
+    };
+    let all: Vec<_> = names.iter().map(take).collect();
+    let request = case.squash(case.resolve(json!(all))).await;
     assert_eq!(request.changes.len(), 1);
 }

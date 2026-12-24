@@ -52,6 +52,11 @@ fn file_mode(entry: &TreeEntry) -> Option<FileMode> {
     }
 }
 
+/// Whether writing `mode` would leave the entry as it is, but for an old spelling.
+fn has_mode(entry: &TreeEntry, mode: FileMode) -> bool {
+    entry.mode == mode.git_mode() || file_mode(entry) == Some(mode)
+}
+
 /// The mode for a path's contents: the side that changed it, or the file that exists.
 fn merged_mode(entries: &Entries) -> Option<FileMode> {
     let [base, target, source] = entries.each_ref().map(|e| e.as_ref().and_then(file_mode));
@@ -116,7 +121,7 @@ async fn decide(
     }
     let merged_mode = merged_mode(entries).ok_or_else(internal)?;
     if t.object_id == s.object_id || s.object_id == b.object_id {
-        if t.mode == merged_mode.git_mode() {
+        if has_mode(t, merged_mode) {
             return Ok(Choice::Keep);
         }
         return Ok(Choice::Put(merged_mode, blob(objects, t).await?));
@@ -152,7 +157,7 @@ async fn decide(
         if line_merged.len() < 100 {
             line_merged.push(Path::encode(path));
         }
-        if merged_mode.git_mode() == t.mode && merged.bytes == target {
+        if has_mode(t, merged_mode) && merged.bytes == target {
             return Ok(Choice::Keep);
         }
         Ok(Choice::Put(merged_mode, merged.bytes))
@@ -361,7 +366,7 @@ pub(super) async fn compute(
                                 .await?;
                         if let Choice::Put(mode, contents) = &resolved
                             && let Some(t) = target
-                            && mode.git_mode() == t.mode
+                            && has_mode(t, *mode)
                             && blob(objects, t).await? == *contents
                         {
                             continue;
@@ -398,9 +403,16 @@ pub(super) async fn compute(
                 Choice::Delete => FileChange::Delete { path: path.clone() },
                 Choice::Source => {
                     let entry = source.as_ref().ok_or_else(internal)?;
+                    let mode = mode(entry, &path)?;
+                    if target
+                        .as_ref()
+                        .is_some_and(|t| t.object_id == entry.object_id && has_mode(t, mode))
+                    {
+                        continue;
+                    }
                     FileChange::Put {
                         path: path.clone(),
-                        mode: mode(entry, &path)?,
+                        mode,
                         contents: blob(objects, entry).await?,
                     }
                 }

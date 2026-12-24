@@ -52,8 +52,8 @@ At most 100 conflicts are listed, with `conflict_count` for the total.
   deletion. What the other side changed elsewhere in the file is dropped;
 - `edit`: exact replacements, as in `write_changeset`, applied to the file with its
   conflict markers. It is refused while a marker of the merge remains;
-- `put` or `delete`, as in `write_changeset`, except that `put` keeps the merged mode
-  unless it names one.
+- `put` or `delete`, as in `write_changeset`, except that a `put` without a mode keeps
+  the merged one. Without a common version it keeps the target's, or else the source's.
 
 A resolution for a path without a conflict is refused, so that a merge cannot carry
 unrelated edits. Resolving some of the conflicts returns the rest, so more than 100 can
@@ -99,11 +99,13 @@ changed submodule. A missing branch is `not_found`, and an expired one `branch_e
 Line merging uses `imara-diff` (Apache-2.0) with a small merge on top. We compared
 candidates with `git merge-file` on 5000 random edits of code-like files. `diffy`
 accepted 12 merges that Git refuses and once produced different contents; `gix-merge`
-would add 68 packages. The merge described here did neither in that sample. In a harder
-one, where edits also copy blocks and repeat lines, Git's own algorithms, Myers and
-histogram, disagree with each other. There the merge accepted nothing that both refuse,
-and once in 5000 its clean result matched neither. A sample is not proof; a smaller
-comparison of both kinds runs as a test.
+would add 68 packages. The merge described here did neither in that sample.
+
+Repeated lines are harder: there Git's own algorithms, Myers and histogram, disagree with
+each other. In 80,000 random merges of code-like files with repeated lines and copied
+blocks, the merge accepted 6 that both refuse, and never produced contents that neither
+does. The price is caution: 2 to 3% of the merges that both accept are conflicts here. A
+sample is not proof; a smaller comparison of both kinds runs as a test.
 
 **Concurrency and retries.** The operation resolves each branch once and saves the
 commit IDs and the commit's identity and time with its idempotency reservation. Not the

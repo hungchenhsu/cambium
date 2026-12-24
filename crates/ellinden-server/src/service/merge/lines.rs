@@ -254,6 +254,7 @@ pub(super) fn merge(base: &[u8], target: &[u8], source: &[u8]) -> Merged {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use std::{fs, process::Command};
 
     #[test]
@@ -288,6 +289,8 @@ mod tests {
             ),
             ("x } } } y", "x } in } } } y", "x } } } } } y"),
             ("b a a b b", "b b a a b", "b a a b b b b"),
+            // The target's second change slides up past its first, to where the source adds.
+            ("a a a", "a c c a c", "c a a a"),
         ] {
             let [b, t, s] = [base, target, source].map(text);
             assert!(
@@ -329,9 +332,13 @@ mod tests {
             .await
             .is_err()
         );
-        let edit: Edit = serde_json::from_value(serde_json::json!({"old":"y","new":"z"})).unwrap();
-        let left = &mut 10;
-        assert!(file().resolve(&[edit], "e", 1024, left).await.is_err());
+        let size = file().bytes.len();
+        for (mut search, fits) in [(size, true), (size - 1, false)] {
+            let edit = json!({"old":"<<<<<<< target\ny\n=======\nz\n>>>>>>> source\n","new":"ok"});
+            let edits = [serde_json::from_value(edit).unwrap()];
+            let result = file().resolve(&edits, "e", 1024, &mut search).await;
+            assert_eq!(result.is_ok(), fits);
+        }
     }
     struct R(u64);
     impl R {

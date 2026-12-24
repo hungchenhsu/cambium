@@ -128,7 +128,7 @@ impl Backend for Fixture {
             updates,
             &[RefUpdate {
                 name: "refs/heads/main".into(),
-                expected: RefExpectation::At(self.tip.clone()),
+                expected: RefExpectation::At(h.target.clone()),
                 new: Some(h.source.clone())
             }]
         );

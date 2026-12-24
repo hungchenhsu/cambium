@@ -137,8 +137,13 @@ merging the old source again can bring back changes that the target has reverted
 The merge takes one-sided and identical changes and combines mode and content
 changes. For regular text files it merges separate line changes. Touching
 changes conflict unless identical, and so do changes in one run of repeated
-lines. A NUL in the first 8000 bytes marks a binary file. A file over 1 MiB or
-20,000 lines that both sides changed is not merged by lines. Review `line_merged`, up to 100 path objects merged by lines.
+lines. A NUL in the first 8000 bytes marks a binary file. Review `line_merged`,
+up to 100 path objects merged by lines.
+
+If both sides changed a file over 1 MiB or 20,000 lines, it is not merged by
+lines and has the conflict kind `too_large`. So have the remaining files, small
+ones too, once a merge has compared about five files of that size.
+
 Renames and `.gitattributes` are ignored. Use Git for incomplete, missing or
 multiple merge bases, or a squash of more than 1000 paths (`invalid_request`).
 File/directory conversions and paths the backend cannot write give
@@ -190,11 +195,11 @@ Paths and hunk contents use the same byte pairs as `read_file`.
 - `take` selects the whole file of `side` `source` or `target`, with its mode, or
   its deletion. Everything the other side changed in that file is dropped, also
   outside the conflicts. To keep both, use `edit`.
-- `put` and `delete` work as in `write_changeset`, but `put` without a `mode`
-  keeps the merged one. At a directory/file
-  conflict the path names the whole entry. Deleting a directory removes
-  its contents. A choice that converts a file to a directory or the reverse
-  is refused.
+- `put` and `delete` work as in `write_changeset`. A `put` without a `mode` keeps
+  the merged mode, or without a common version the target's, or else the source's.
+  At a directory/file conflict the path names the whole entry. Deleting a
+  directory removes its contents. A choice that converts a file to a directory or
+  the reverse is refused.
 - `edit` applies exact replacements to the entire marked file for a
   `content` conflict. Markers occupy separate lines even at an unterminated
   last line. Every generated marker's text must be removed. The server
