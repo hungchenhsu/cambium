@@ -1,6 +1,6 @@
 # Contributing to Ellinden
 
-Thank you for your interest in Ellinden. The project is pre-alpha ([ROADMAP.md](ROADMAP.md)): the Phase 1a slice runs locally through the [container quickstart](docs/quickstart.md), and production deployment work remains in Phase 1b. See [Development](docs/development.md) to build and verify the workspace. The most useful contributions right now are:
+Thank you for your interest in Ellinden. The project is pre-alpha ([ROADMAP.md](ROADMAP.md)): it runs locally through the [container quickstart](docs/quickstart.md) and is not ready for production use. See [Development](docs/development.md) to build and verify the workspace. The most useful contributions right now are:
 
 - feedback on the [design decisions](docs/adr/README.md)
 - reports of real agent workloads that git hosting handles badly

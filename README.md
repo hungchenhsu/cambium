@@ -1,6 +1,6 @@
 # Ellinden
 
-> **Pre-alpha.** The Phase 1a slice includes HTTP/MCP, signed Git authorization, durable idempotency, and ephemeral branches whose unreachable storage is reclaimed. Try the [local container quickstart](docs/quickstart.md); the first source build takes additional time. Production deployment work remains in Phase 1b.
+> **Pre-alpha.** The agent layer works end to end: HTTP/MCP, signed Git authorization, idempotent writes, provenance, and ephemeral branches whose unreachable storage is reclaimed, with SQLite or Postgres metadata. Try the [local container quickstart](docs/quickstart.md); the first source build takes additional time. Do not keep data in it that you cannot recreate: a deployment cannot yet be moved to a newer storage format ([roadmap](ROADMAP.md)).
 
 [繁體中文](README.zh-TW.md)
 
@@ -60,7 +60,7 @@ Server-side history built on derived data comes in Phase 2, after merge policy. 
 
 ## Roadmap
 
-1. **Agent layer.** Phase 1a is a slice you can try in five minutes: tenants and tokens, an API and MCP server, changesets without a checkout, ephemeral branches, and git access, all over Enroute. Phase 1b adds production basics.
+1. **Agent layer.** Tenants and tokens, an API and MCP server, changesets without a checkout, ephemeral branches, and git access, all over Enroute (Phase 1a, done). Production basics (Phase 1b) are nearly done; the [roadmap](ROADMAP.md) lists what is open.
 2. **Review and merge policy (Phase 3).** Separate human and agent identities, approvals bound to commits, risk tiers, and policy hooks for external review tools.
 3. **History and scale (Phase 2).** A derived-data index for log, path history, blame, and search, event streams, and a second storage backend.
 

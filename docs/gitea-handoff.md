@@ -49,10 +49,10 @@ record. [Operation contract](api/operations.md#provenance) ·
 
 Ellinden is pre-alpha. This handoff is an example script; there is no product
 operation that publishes a PR, listens for its merge or sends the result back.
-The demo was run end to end by hand on 2026-12-11. No CI workflow covers it;
+The demo was run end to end by hand on 2026-12-11, before the move to Enroute 0.4.2. No CI workflow covers it;
 CI runs only its offline unit tests. The walkthrough records
 [what those runs confirmed](../examples/gitea-handoff/README.md#verification).
-Phase 1a credential provisioning is manual. The demo uses plain HTTP on
+Credential provisioning is manual. The demo uses plain HTTP on
 loopback on a trusted machine, and its script hard-codes HTTP loopback
 addresses. The script talks to Ellinden over MCP and Git rather than through
 the CLI, so the CLI's HTTPS support ([ADR-0021](adr/0021-cli-tls.md)) does not

@@ -1,6 +1,6 @@
 # Run the development service locally
 
-This setup runs the current Phase 1a service on one trusted development host.
+This setup runs the service on one trusted development host.
 For the one-command container setup, use the [quickstart](quickstart.md).
 It requires the [development prerequisites](development.md), including Git 2.50
 or later. All listeners bind to loopback. Ephemeral branches and generation

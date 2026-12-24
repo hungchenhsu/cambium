@@ -41,5 +41,5 @@ The workspace pins Rust 1.99.1 and cargo-deny 0.20.2. CI includes the DCO workfl
 ## 4. Where lessons go
 
 - **Reusable operating rules:** `.claude/skills/<name>/SKILL.md`. None exist yet; create one when a rule is needed a second time.
-- **Technical debt:** `docs/TECH_DEBT_REGISTER.md`, created with the first entry.
+- **Technical debt:** `docs/TECH_DEBT_REGISTER.md`.
 - **Architecture decisions:** `docs/adr/`.

@@ -1,4 +1,4 @@
-# Self-host packaging proposal
+# Self-host packaging
 
 The [packaging workflow](../.github/workflows/package.yml) builds candidate
 native archives when a pull request or a push to `main` changes a packaging
