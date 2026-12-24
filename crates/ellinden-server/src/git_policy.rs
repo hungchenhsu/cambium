@@ -353,10 +353,19 @@ impl GitPolicy for Policy {
                         .store
                         .branch_owner(&current.tenant_id, &current.id, name)
                         .await;
-                    if matches!(owner, Ok(Some(b)) if b.backup_of.is_some()
-                        && b.state == "active" && b.expires_at_ms > self.app.clock.now_ms()
-                        && command.old.as_ref() == Some(&b.start_commit))
+                    if let Ok(Some(b)) = owner
+                        && b.backup_of.is_some()
+                        && b.state == "active"
+                        && b.expires_at_ms > self.app.clock.now_ms()
+                        && command.old.as_ref() == Some(&b.start_commit)
                     {
+                        // The ref disappears only after this hook and its lock are gone.
+                        // Another push must not count on the backup in the meantime.
+                        self.app
+                            .store
+                            .release_backup(&current.tenant_id, &b.id, self.app.clock.now_ms())
+                            .await
+                            .map_err(|e| denial(e.code()))?;
                         continue;
                     }
                 }

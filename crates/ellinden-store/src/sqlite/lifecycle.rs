@@ -158,10 +158,21 @@ impl LifecycleStore for SqliteStore {
         commit: Option<&ObjectId>,
         now_ms: i64,
     ) -> StoreResult<Vec<BranchRecord>> {
-        let rows = sqlx::query("SELECT * FROM branches WHERE tenant_id = ?1 AND repository_id = ?2 AND backup_of = ?3 AND state = 'active' AND expires_at_ms > ?4 AND (?5 IS NULL OR start_commit = ?5) ORDER BY id")
+        let rows = sqlx::query("SELECT * FROM branches WHERE tenant_id = ?1 AND repository_id = ?2 AND backup_of = ?3 AND state = 'active' AND expires_at_ms > ?4 AND (?5 IS NULL OR (start_commit = ?5 AND backup_released_at_ms IS NULL)) ORDER BY id")
             .bind(tenant.as_str()).bind(repo.as_str()).bind(original).bind(now_ms)
             .bind(commit.map(ObjectId::as_str)).fetch_all(&self.readers).await?;
         rows.iter().map(branch).collect()
+    }
+
+    async fn release_backup(
+        &self,
+        tenant: &TenantId,
+        id: &BranchId,
+        now_ms: i64,
+    ) -> StoreResult<()> {
+        sqlx::query("UPDATE branches SET backup_released_at_ms = ?1 WHERE tenant_id = ?2 AND id = ?3 AND backup_of IS NOT NULL")
+            .bind(now_ms).bind(tenant.as_str()).bind(id.as_str()).execute(&self.writer).await?;
+        Ok(())
     }
 
     async fn live_backup_count(

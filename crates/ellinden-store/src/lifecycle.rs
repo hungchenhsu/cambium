@@ -70,6 +70,7 @@ pub trait LifecycleStore: OperationsStore {
         repo: &RepositoryId,
         name: &str,
     ) -> StoreResult<Option<BranchRecord>>;
+    /// Live backups of one branch. With a commit, only those that a new push may rely on.
     async fn live_backups(
         &self,
         tenant: &TenantId,
@@ -78,6 +79,13 @@ pub trait LifecycleStore: OperationsStore {
         commit: Option<&ObjectId>,
         now_ms: i64,
     ) -> StoreResult<Vec<BranchRecord>>;
+    /// Records that a push may delete this backup, so that it no longer replaces a new one.
+    async fn release_backup(
+        &self,
+        tenant: &TenantId,
+        id: &BranchId,
+        now_ms: i64,
+    ) -> StoreResult<()>;
     /// All live backups and those of one identity. A pending receipt reserves a slot.
     /// A deleted active ref does not.
     async fn live_backup_count(

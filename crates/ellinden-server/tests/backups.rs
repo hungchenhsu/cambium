@@ -398,4 +398,13 @@ async fn only_commands_needing_a_new_backup_consume_capacity() {
     assert_eq!(all.len(), older.len() + 1);
     let own = all.iter().find(|b| !older.contains(b)).unwrap();
     assert_eq!(restore(own).await, 200);
+
+    // A backup that a push may be deleting right now does not protect another push.
+    let count = list().await.len();
+    assert_eq!(judge(&commands[..1]).await, [None]);
+    assert_eq!(list().await.len(), count);
+    let removal = delete(own["name"].as_str().unwrap().into());
+    assert_eq!(judge(&[removal]).await, [None]);
+    assert_eq!(judge(&commands[..1]).await, [None]);
+    assert_eq!(list().await.len(), count + 1);
 }

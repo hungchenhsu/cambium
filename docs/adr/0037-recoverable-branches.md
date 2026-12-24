@@ -57,7 +57,8 @@ API operations write only to names under `refs/heads/`. There is one
 exception: a person with `repo:admin` may delete a backup with
 `git push <remote> :refs/ellinden-backup/<branch ID>`. That is for content that must not
 stay, such as a pushed secret. As with every deleted ref, the objects stay in storage until the next
-compaction.
+compaction. The push lands after Ellinden has allowed it, so from then on the backup no
+longer counts as one for later pushes, even if the deletion fails.
 
 **Finding and restoring.** `list_branches` returns `backup_of` for a backup, and takes
 `backup_of` to list only the live backups of one branch. `restore_branch` (`repo:write`)

@@ -387,6 +387,14 @@ async fn backups_are_scoped_counted_and_expire_with_their_owner() {
             .unwrap(),
         (1, 0)
     );
+    store.release_backup(tenant, &saved.id, NOW).await.unwrap();
+    for (commit, count) in [(None, 1), (Some(&saved.start_commit), 0)] {
+        let found = store
+            .live_backups(tenant, &repo, &original, commit, NOW)
+            .await
+            .unwrap();
+        assert_eq!(found.len(), count);
+    }
     let different = "b".repeat(40).parse().unwrap();
     assert!(
         store
