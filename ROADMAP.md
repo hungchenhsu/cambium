@@ -107,7 +107,7 @@ What people report about agents and git, answered before the preview ([ADR-0035]
 - [ ] Edit part of a file without resending it
 - [ ] Merge a branch without a checkout, with conflicts reported as data
 - [ ] Keep agents from rewriting or deleting the default branch by accident, and make a moved branch recoverable
-- [ ] Read the commit log without a clone
+- [x] Read the commit log without a clone ([operation](docs/api/operations.md#commit-history))
 
 ## Phase 3: Review and merge policy
 

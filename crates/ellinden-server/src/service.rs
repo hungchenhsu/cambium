@@ -1,5 +1,7 @@
 //! The single authorization and operation path used by HTTP and MCP.
 
+mod history;
+
 use crate::responses as body;
 use std::{
     collections::HashMap,
@@ -730,6 +732,7 @@ impl App {
                     .map_err(store_error)?;
                 provenance_json(&record)
             }
+            Operation::ListCommits(input) => self.list_commits(&principal, input).await,
             Operation::ListTree(input) => self.list_tree(&principal, input).await,
             Operation::Diff(input) => self.diff(&principal, input).await,
             Operation::CreateIdentity(input) => {
