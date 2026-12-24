@@ -226,6 +226,7 @@ async fn shared_operations_preserve_authorization_bytes_and_idempotent_effects()
         ("get_repository", json!({"repository_id": repo})),
         ("delete_repository", json!({"repository_id": repo})),
         ("read_file", json!({"repository_id": repo, "path": "a"})),
+        ("list_commits", json!({"repository_id": repo})),
         ("list_tree", json!({"repository_id": repo})),
         (
             "diff",
@@ -255,6 +256,12 @@ async fn shared_operations_preserve_authorization_bytes_and_idempotent_effects()
         success(call(&app, other, "list_repositories", json!({})).await)["repositories"],
         json!([])
     );
+    for operation in ["list_tree", "list_commits"] {
+        error(
+            call(&app, token, operation, json!({"repository_id":repo})).await,
+            "not_found",
+        );
+    }
     let write = json!({"repository_id": repo, "message": "Unicode and bytes\n", "idempotency_key": "first", "changes": [
         {"action": "put", "path": "文/é", "contents_b64": "AP8="},
         {"action": "put", "path": "文/e\u{301}", "contents": "separate"},

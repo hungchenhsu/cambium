@@ -313,7 +313,10 @@ async fn http_mcp_and_stock_git_share_live_authorization() {
     let initialized = api.rpc(token, "initialize", json!({"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}})).await;
     assert_eq!(initialized["result"]["protocolVersion"], "2025-11-25");
     let tools = api.rpc(token, "tools/list", json!({})).await;
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 21);
+    assert_eq!(
+        tools["result"]["tools"].as_array().unwrap().len(),
+        ellinden_server::transport::tools().len()
+    );
     for tool in tools["result"]["tools"].as_array().unwrap() {
         assert_eq!(tool["inputSchema"]["additionalProperties"], false);
         assert_eq!(
@@ -430,6 +433,7 @@ async fn http_mcp_and_stock_git_share_live_authorization() {
             "read_file",
             json!({"repository_id": repo, "path": "README"}),
         ),
+        ("list_commits", json!({"repository_id": repo})),
         ("list_tree", json!({"repository_id": repo})),
         (
             "get_identity",
@@ -812,6 +816,13 @@ async fn http_mcp_and_stock_git_share_live_authorization() {
     );
     git(&checkout, Some(read_token), &["fetch", "origin"], true);
     let second = git(&checkout, None, &["rev-parse", "HEAD"], true);
+    let history = api
+        .success(read_token, "list_commits", json!({"repository_id":repo}))
+        .await;
+    assert_eq!(history["commits"][0]["commit_id"], second.trim());
+    assert!(history["commits"][0].get("recorded_by").is_none());
+    assert_eq!(history["commits"][1]["commit_id"], first);
+    assert_eq!(history["commits"][1]["recorded_by"]["kind"], "human");
     let read = api
         .success(
             token,

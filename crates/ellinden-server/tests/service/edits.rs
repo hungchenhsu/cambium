@@ -80,9 +80,8 @@ fn fixture() -> Fixture {
     );
     Fixture {
         objects,
-        tip: tip.to_string().parse().unwrap(),
-        attempts: Default::default(),
-        ref_reads: Default::default(),
+        tip: Some(tip.to_string().parse().unwrap()).into(),
+        ..Default::default()
     }
 }
 
@@ -272,7 +271,7 @@ async fn edits_resolve_once_and_replay_the_same_bytes_and_errors() {
         let attempts = backend.attempts.lock().unwrap();
         assert_eq!(attempts.len(), 2);
         assert_eq!(attempts[0], attempts[1]);
-        assert_eq!(attempts[0].expected_parent.as_ref(), Some(&backend.tip));
+        assert_eq!(attempts[0].expected_parent, *backend.tip.lock().unwrap());
         assert_eq!(
             attempts[0].changes[0],
             FileChange::Put {

@@ -310,6 +310,65 @@
         },
         "type": "object"
       },
+      "CommitEntry": {
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/CommitSignature"
+          },
+          "commit_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "committer": {
+            "$ref": "#/components/schemas/CommitSignature"
+          },
+          "message": {
+            "type": "string"
+          },
+          "message_truncated": {
+            "type": "boolean"
+          },
+          "parent_commit_ids": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectId"
+            },
+            "type": "array"
+          },
+          "recorded_by": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "tree_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          }
+        },
+        "required": [
+          "commit_id",
+          "parent_commit_ids",
+          "tree_id",
+          "author",
+          "committer",
+          "message"
+        ],
+        "type": "object"
+      },
+      "CommitSignature": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "email",
+          "time"
+        ],
+        "type": "object"
+      },
       "CompactionBody": {
         "properties": {
           "compaction_id": {
@@ -1971,6 +2030,85 @@
         },
         "required": [
           "branches",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "ListCommitsInput": {
+        "additionalProperties": false,
+        "not": {
+          "required": [
+            "path",
+            "path_b64"
+          ]
+        },
+        "properties": {
+          "idempotency_key": {
+            "description": "Reuse this key to retry the same mutation safely.",
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[ -~]+$",
+            "type": "string"
+          },
+          "limit": {
+            "default": 30,
+            "format": "uint32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "page_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path_b64": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repository_id": {
+            "$ref": "#/components/schemas/RepositoryId"
+          },
+          "revision": {
+            "default": "HEAD",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository_id"
+        ],
+        "type": "object"
+      },
+      "ListCommitsResponse": {
+        "properties": {
+          "commits": {
+            "items": {
+              "$ref": "#/components/schemas/CommitEntry"
+            },
+            "type": "array"
+          },
+          "next_page_token": {
+            "type": "string"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "commits",
+          "revision",
           "truncated"
         ],
         "type": "object"
@@ -3646,6 +3784,75 @@
         "summary": "List branch lifecycle records with pagination.",
         "tags": [
           "branches"
+        ]
+      }
+    },
+    "/v1/operations/list_commits": {
+      "post": {
+        "operationId": "list_commits",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListCommitsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListCommitsResponse"
+                }
+              }
+            },
+            "description": "The operation succeeded.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "summary": "Read recent first-parent history or see who changed a file or directory. Follow next_page_token even on empty pages.",
+        "tags": [
+          "content"
         ]
       }
     },

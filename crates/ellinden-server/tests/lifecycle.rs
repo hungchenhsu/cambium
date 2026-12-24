@@ -430,6 +430,10 @@ async fn ephemeral_ownership_survives_lost_replies_expiry_and_name_reuse() {
             json!({"repository_id": repo, "revision": "owned", "path": "file"}),
         ),
         (
+            "list_commits",
+            json!({"repository_id": repo, "revision": "owned"}),
+        ),
+        (
             "list_tree",
             json!({"repository_id": repo, "revision": "owned"}),
         ),

@@ -19,7 +19,7 @@ MCP `tools/list` returns only the operations that the token's scope allows
 ([ADR-0035](../adr/0035-first-use-before-preview.md)).
 Fields shown with `?` are optional. Types and defaults are also published in the
 MCP `tools/list` input schemas. IDs are strings; repository IDs have the `rep_`
-prefix. List limits default to 100 and cannot exceed 1000.
+prefix. Except for `list_commits`, list limits default to 100 and cannot exceed 1000.
 
 | Operation | Input | Scope |
 | --- | --- | --- |
@@ -30,6 +30,7 @@ prefix. List limits default to 100 and cannot exceed 1000.
 | `write_changeset` | `repository_id`, `message`, `changes`, `branch?` (main), `expected?`, `author?`, `committer?`, `provenance?` | repo:write |
 | `read_file` | `repository_id`, `path` or `path_b64`, `revision?` (HEAD), `always_base64?` (false) | repo:read |
 | `get_commit_provenance` | `repository_id`, `commit_id` | repo:read |
+| `list_commits` | `repository_id`, `revision?` (HEAD), `path?` or `path_b64?`, `limit?` (30, range 1–100), `page_token?` | repo:read |
 | `list_tree` | `repository_id`, `revision?` (HEAD), `recursive?` (true), `limit?`, `page_token?` | repo:read |
 | `diff` | `repository_id`, `from`, `to`, `limit?`, `page_token?` | repo:read |
 | `create_ephemeral_branch` | `repository_id`, `name`, `start_commit`, `ttl_seconds?` (3600) | repo:write |
@@ -126,6 +127,35 @@ Reads accept a full object ID, `HEAD`, a full ref, or a short branch name.
 responses use `entries`, `truncated`, and optional `next_page_token`; cursors are
 bound to the repository, query, and resolved revision. Follow a cursor with the
 same query. No request returns a partial tree as though it were complete.
+
+## Commit history
+
+`list_commits` returns `commits` newest first, following only the first parent
+as in `git log --first-parent`. The response's `revision` is the starting commit
+ID, even when the input names an annotated tag. A tree or blob gives
+`invalid_request` on `revision`. An unborn `HEAD` gives `not_found`.
+
+Send at most one of `path` and `path_b64`. A file or directory matches when its
+object ID or mode differs from its first parent's entry. This includes creation
+and deletion. A root commit matches if it contains the path. Renames are not
+followed.
+
+Each commit has `commit_id`, all `parent_commit_ids` in order, `tree_id`,
+`author`, `committer`, and `message`. Both signatures give `name`, `email`, and
+RFC 3339 `time` with the original offset. A missing offset defaults to UTC.
+An unreadable or unrepresentable date falls back to `1970-01-01T00:00:00Z`.
+Names, emails, and messages replace invalid UTF-8 with U+FFFD. Messages are
+cut at a character boundary within 4096 UTF-8 bytes. Only cut messages have
+`message_truncated: true`. A commit with provenance also has `recorded_by`
+(`identity_id` and `kind`). Commits pushed with Git have no such record.
+
+A path page checks up to 128 commits plus one parent for comparison. Each
+object read can cost one backend RPC, so deep paths reduce this limit to
+keep commit and tree reads within 600 per page, excluding tag resolution.
+Unfiltered pages stop at `limit`. A page can be short or empty and still have
+`truncated: true`. Pass `next_page_token` as `page_token` with the same query
+until the token is absent. The next page starts at the exact next commit even
+if the branch advances.
 
 ## Ephemeral branches
 

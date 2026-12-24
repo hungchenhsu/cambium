@@ -39,6 +39,7 @@ pub enum Operation {
     WriteChangeset(Box<WriteChangeset>),
     ReadFile(ReadFile),
     GetCommitProvenance(CommitProvenance),
+    ListCommits(ListCommits),
     ListTree(ListTree),
     Diff(Diff),
     CreateIdentity(CreateIdentity),
@@ -59,6 +60,7 @@ pub fn required_scope(name: &str) -> Scope {
         | "list_branches"
         | "read_file"
         | "get_commit_provenance"
+        | "list_commits"
         | "list_tree"
         | "diff"
         // Any token may mint a narrower one for its own identity.
@@ -85,6 +87,7 @@ impl Operation {
             Self::WriteChangeset(v) => Some(&v.repository_id),
             Self::ReadFile(v) => Some(&v.repository_id),
             Self::GetCommitProvenance(v) => Some(&v.repository_id),
+            Self::ListCommits(v) => Some(&v.repository_id),
             Self::ListTree(v) => Some(&v.repository_id),
             Self::Diff(v) => Some(&v.repository_id),
             _ => None,
@@ -109,6 +112,7 @@ impl Operation {
             Self::WriteChangeset(_) => "write_changeset",
             Self::ReadFile(_) => "read_file",
             Self::GetCommitProvenance(_) => "get_commit_provenance",
+            Self::ListCommits(_) => "list_commits",
             Self::ListTree(_) => "list_tree",
             Self::Diff(_) => "diff",
             Self::CreateIdentity(_) => "create_identity",
@@ -125,6 +129,7 @@ impl Operation {
                 | Self::ListRepositories(_)
                 | Self::ReadFile(_)
                 | Self::GetCommitProvenance(_)
+                | Self::ListCommits(_)
                 | Self::ListTree(_)
                 | Self::Diff(_)
                 | Self::GetIdentity(_)
@@ -278,6 +283,27 @@ pub struct ReadFile {
     pub path_b64: Option<String>,
     #[serde(default)]
     pub always_base64: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(transform = |schema: &mut schemars::Schema| {
+    schema.insert("not".into(), serde_json::json!({"required": ["path", "path_b64"]}));
+})]
+pub struct ListCommits {
+    pub repository_id: RepositoryId,
+    #[serde(default = "head")]
+    pub revision: String,
+    pub path: Option<String>,
+    pub path_b64: Option<String>,
+    #[serde(default = "commit_limit")]
+    #[schemars(range(min = 1, max = 100))]
+    pub limit: u32,
+    pub page_token: Option<String>,
+}
+
+fn commit_limit() -> u32 {
+    30
 }
 
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]

@@ -28,7 +28,7 @@ const MCP_VERSION: &str = "2025-11-25";
 /// tools to combine for a task.
 const INSTRUCTIONS: &str = "Ellinden hosts git repositories that you can use without a checkout. \
 Start with list_repositories or create_repository: other tools need the repository_id they return. \
-Read with list_tree, read_file and diff. write_changeset commits any number of files at once; for a small change send edits instead of the whole file. \
+Read with list_tree, read_file, list_commits and diff. write_changeset commits any number of files at once; for a small change send edits instead of the whole file. \
 For an experiment, or when other agents work in the same repository, call create_ephemeral_branch and \
 write to that branch; it is deleted when its TTL ends unless you call extend_branch or promote_branch. \
 On ref_conflict someone else moved the branch: read it again before writing. \
@@ -554,6 +554,12 @@ pub fn tools() -> Vec<Value> {
         tool::<requests::CommitProvenance>(
             "get_commit_provenance",
             "Read who wrote a commit through the API, and the model and session it claimed.",
+            true,
+            false,
+        ),
+        tool::<requests::ListCommits>(
+            "list_commits",
+            "Read recent first-parent history or see who changed a file or directory. Follow next_page_token even on empty pages.",
             true,
             false,
         ),
