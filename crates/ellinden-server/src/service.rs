@@ -72,6 +72,7 @@ pub struct App {
     pub backends: crate::backends::Backends,
     pub clock: Arc<dyn Clock>,
     pub lifecycle: crate::lifecycle::LifecycleSettings,
+    pub max_backups: usize,
     pub compaction: crate::compaction::CompactionSettings,
     cipher: ResponseCipher,
     /// The public Git base URL of each instance, without a trailing slash.
@@ -140,6 +141,7 @@ impl App {
             backends,
             clock,
             lifecycle: crate::lifecycle::LifecycleSettings::default(),
+            max_backups: crate::backups::MAX_BACKUPS,
             compaction: crate::compaction::CompactionSettings::default(),
             cipher: ResponseCipher::new(response_key),
             public_git_urls: public_git_urls
@@ -681,7 +683,8 @@ impl App {
             | Operation::GetBranch(_)
             | Operation::ListBranches(_)
             | Operation::ExtendBranch(_)
-            | Operation::PromoteBranch(_) => {
+            | Operation::PromoteBranch(_)
+            | Operation::RestoreBranch(_) => {
                 self.execute_branch(&principal, operation, reservation.as_ref())
                     .await
             }

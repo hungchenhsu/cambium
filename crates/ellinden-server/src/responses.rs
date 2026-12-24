@@ -109,7 +109,16 @@ pub(crate) struct DisabledIdentity {
 }
 
 #[derive(Serialize, JsonSchema)]
+pub(crate) struct RestoredBranch {
+    pub name: String,
+    pub commit_id: ObjectId,
+}
+
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct BranchBody {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String")]
+    pub backup_of: Option<String>,
     pub branch_id: BranchId,
     pub repository_id: RepositoryId,
     pub name: String,
@@ -340,6 +349,7 @@ pub(crate) fn schema_for_operation(name: &str) -> Value {
         "create_ephemeral_branch" | "get_branch" | "extend_branch" | "promote_branch" => {
             schema::<BranchBody>()
         }
+        "restore_branch" => schema::<RestoredBranch>(),
         "list_branches" => schema::<BranchList>(),
         "write_changeset" => schema::<ChangesetBody>(),
         "get_commit_provenance" => schema::<ProvenanceBody>(),

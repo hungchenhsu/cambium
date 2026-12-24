@@ -106,7 +106,7 @@ What people report about agents and git, answered before the preview ([ADR-0035]
 - [x] Import an existing repository with documented steps, checked in CI ([steps](docs/quickstart.md#bring-an-existing-repository))
 - [x] Edit part of a file without resending it ([operation](docs/api/operations.md#write-and-read))
 - [ ] Merge a branch without a checkout, with conflicts reported as data
-- [ ] Keep agents from rewriting or deleting the default branch by accident, and make a moved branch recoverable
+- [x] Keep agents from rewriting or deleting the default branch by accident, and make a moved branch recoverable ([how](docs/branch-lifecycle.md#recover-a-rewritten-or-deleted-branch))
 - [x] Read the commit log without a clone ([operation](docs/api/operations.md#commit-history))
 
 ## Phase 3: Review and merge policy

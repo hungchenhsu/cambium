@@ -31,7 +31,8 @@ Start with list_repositories or create_repository: other tools need the reposito
 Read with list_tree, read_file, list_commits and diff. write_changeset commits any number of files at once; for a small change send edits instead of the whole file. \
 For an experiment, or when other agents work in the same repository, call create_ephemeral_branch and \
 write to that branch; it is deleted when its TTL ends unless you call extend_branch or promote_branch. \
-On ref_conflict someone else moved the branch: read it again before writing. \
+If a git push rewrote or deleted a branch, list_branches with backup_of finds the old commit and \
+restore_branch brings it back. On ref_conflict someone else moved the branch: read it again before writing. \
 Reuse the same idempotency_key when you retry a write. \
 To build or test, clone git_url with git, using your Ellinden token as the password. To import an existing \
 checkout, create a repository with the same default_branch and git push to its git_url.";
@@ -538,6 +539,12 @@ pub fn tools() -> Vec<Value> {
             "Make a live ephemeral branch permanent.",
             false,
             false,
+        ),
+        tool::<requests::Branch>(
+            "restore_branch",
+            "Restore the original branch from a live backup.",
+            false,
+            true,
         ),
         tool::<requests::WriteChangeset>(
             "write_changeset",
