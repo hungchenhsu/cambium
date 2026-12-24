@@ -338,12 +338,37 @@
   "write_changeset": [
     {
       "commit_id": "08fed601a76966314870e391afc718d0c5764719",
+      "files": [
+        {
+          "path": "text",
+          "size": 3
+        },
+        {
+          "path": "gone",
+          "size": 7
+        }
+      ],
       "path_collision_check_complete": true,
       "provenance_recorded": true,
       "tree_id": "2e3febedccb937c83445798fdb18b06d6182ed8d"
     },
     {
       "commit_id": "8249d963f83efd324b5c83af860464bb99cd7224",
+      "files": [
+        {
+          "path": "text",
+          "previous_size": 3,
+          "size": 7
+        },
+        {
+          "path": "gone",
+          "previous_size": 7
+        },
+        {
+          "path": "TEXT",
+          "size": 2
+        }
+      ],
       "parent_commit_id": "08fed601a76966314870e391afc718d0c5764719",
       "path_collision_check_complete": true,
       "provenance_recorded": true,

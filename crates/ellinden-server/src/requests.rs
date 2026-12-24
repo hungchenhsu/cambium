@@ -222,6 +222,33 @@ pub enum FileChange {
         path: Option<String>,
         path_b64: Option<String>,
     },
+    #[schemars(transform = edit_path)]
+    Edit {
+        #[schemars(with = "String")]
+        path: Option<String>,
+        #[schemars(with = "String")]
+        path_b64: Option<String>,
+        #[schemars(length(min = 1))]
+        edits: Vec<Edit>,
+    },
+}
+
+fn edit_path(schema: &mut schemars::Schema) {
+    schema.insert("required".into(), serde_json::json!(["action", "edits"]));
+    schema.insert(
+        "oneOf".into(),
+        serde_json::json!([{"required":["path"]},{"required":["path_b64"]}]),
+    );
+}
+
+#[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Edit {
+    #[schemars(length(min = 1))]
+    pub old: String,
+    pub new: String,
+    #[serde(default)]
+    pub replace_all: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]

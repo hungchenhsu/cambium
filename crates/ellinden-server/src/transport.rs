@@ -541,7 +541,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool::<requests::WriteChangeset>(
             "write_changeset",
-            "Write file changes as one CAS-protected commit without a checkout.",
+            "Commit file changes without a checkout. Prefer edit for small changes to existing files.",
             false,
             true,
         ),

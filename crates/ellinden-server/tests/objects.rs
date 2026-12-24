@@ -14,12 +14,24 @@ use ellinden_server::objects::{GitObjects, TreeEntry, collisions, validate_path}
 struct Fixture {
     objects: HashMap<ObjectId, RawObject>,
     tip: ObjectId,
+    attempts: std::sync::Mutex<Vec<CommitRequest>>,
+    ref_reads: std::sync::atomic::AtomicUsize,
 }
 
 #[async_trait]
 impl Backend for Fixture {
     fn capabilities(&self) -> Capabilities {
-        unreachable!()
+        Capabilities {
+            object_format: ObjectFormat::Sha1,
+            max_commit_request_bytes: 16,
+            non_utf8_paths: true,
+            merge_commits: false,
+            atomic_ref_updates: false,
+            reclaims_unreachable_objects: false,
+            durable_seal: true,
+            durable_ref_creation: true,
+            direct_refs_only: true,
+        }
     }
     async fn read_object(
         &self,
@@ -36,6 +48,8 @@ impl Backend for Fixture {
         _: &BackendRepositoryId,
         _: &[String],
     ) -> Result<RefSnapshot, BackendError> {
+        self.ref_reads
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(RefSnapshot {
             head: "refs/heads/main".into(),
             refs: vec![GitRef {
@@ -49,7 +63,7 @@ impl Backend for Fixture {
         _: &BackendRepositoryId,
         _: &str,
     ) -> Result<(), BackendError> {
-        unreachable!()
+        Ok(())
     }
     async fn delete_repository(&self, _: &BackendRepositoryId) -> Result<(), BackendError> {
         unreachable!()
@@ -82,9 +96,18 @@ impl Backend for Fixture {
     async fn create_commit(
         &self,
         _: &BackendRepositoryId,
-        _: &CommitRequest,
+        request: &CommitRequest,
     ) -> Result<CommitResult, BackendError> {
-        unreachable!()
+        let mut attempts = self.attempts.lock().unwrap();
+        attempts.push(request.clone());
+        if attempts.len() == 1 {
+            return Err(BackendError::Unavailable);
+        }
+        Ok(CommitResult {
+            commit_id: "1".repeat(40).parse().unwrap(),
+            tree_id: "2".repeat(40).parse().unwrap(),
+            parent_commit_id: request.expected_parent.clone(),
+        })
     }
     async fn copy_refs(
         &self,
@@ -197,6 +220,8 @@ async fn git_corpus_reads_exact_bytes_and_diff_preserves_mode_only_changes() {
     }
     let mut fixture = Fixture {
         objects,
+        attempts: Default::default(),
+        ref_reads: Default::default(),
         tip: second.parse().unwrap(),
     };
     let repository = "corpus".to_owned().try_into().unwrap();
@@ -326,6 +351,8 @@ async fn a_file_listed_at_the_tree_depth_limit_can_be_read() {
     }
     let fixture = Fixture {
         objects,
+        attempts: Default::default(),
+        ref_reads: Default::default(),
         tip: roots[256].clone(),
     };
     let repository = "deep".to_owned().try_into().unwrap();
@@ -361,3 +388,9 @@ fn the_path_length_limit_counts_bytes_before_traversal() {
         Err(BackendError::InvalidRequest { .. })
     ));
 }
+
+#[path = "common/metadata.rs"]
+mod metadata;
+
+#[path = "service/edits.rs"]
+mod edits;

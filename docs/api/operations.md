@@ -58,14 +58,23 @@ not expire.
 
 ## Write and read
 
-`write_changeset` accepts puts and deletes. A put contains `action: "put"`, a
+`write_changeset` accepts puts, edits and deletes. A put contains `action: "put"`, a
 `path`/`path_b64` pair, a `contents`/`contents_b64` pair, and optional `mode`
 (`regular`, `executable`, or `symlink`). A delete contains `action: "delete"` and
 a path pair. Send one member of each pair; `_b64` uses padded standard base64.
 Paths are never normalized, and reads never follow a symlink.
 
+For small changes, use `action: "edit"` with a path pair and a non-empty
+`edits` array. Each edit takes strings `old` and `new` and an optional boolean
+`replace_all` (default false). Edits run in order on the previous result.
+Matching uses exact bytes, including whitespace and line endings. The file
+may contain non-UTF-8 bytes. `old` must be non-empty and differ from `new`.
+It must match exactly once, counting overlaps. With `replace_all: true` it
+must match at least once. Replacements then proceed from the left without
+overlap.
+
 ```json
-{"repository_id":"rep_01...","message":"Write a greeting","changes":[{"action":"put","path":"hello.txt","contents":"hello\n"}],"idempotency_key":"greeting-1"}
+{"repository_id":"rep_01...","message":"Change the greeting","changes":[{"action":"edit","path":"hello.txt","edits":[{"old":"hello","new":"welcome"}]}]}
 ```
 
 `expected` is `{"kind":"absent"}` or
@@ -75,9 +84,22 @@ that expectation across retries. A lost backend response can therefore yield
 `ref_conflict` on retry even when the original commit landed; it cannot append
 the same write a second time. A completed response replays the original IDs.
 
+An edit reads the expected parent or the captured tip. It requires an existing
+branch and a regular or executable file. It preserves the mode. Directories,
+submodules and symlinks cannot be edited. Use each decoded path only once.
+Each edited result and the combined file contents must fit both the 16 MiB
+API limit and the backend commit limit. Excess size returns `payload_too_large`.
+An invalid edit returns `invalid_request` with the field and reason.
+
 An explicit author or committer contains `name`, `email`, and RFC 3339 `time`.
 Successful writes return commit/tree IDs and `path_collision_check_complete`.
 False means warning scanning was incomplete; it does not invalidate the commit.
+
+When available, `files` lists the first 100 changes in request order.
+Each entry has `path` or `path_b64`, the new byte count `size` (except for
+deletes), and `previous_size` if the file existed. More changes set
+`files_truncated: true`. If size lookup fails after the commit lands, the
+write still succeeds without `files`. Older cached responses may also omit it.
 
 ## Provenance
 

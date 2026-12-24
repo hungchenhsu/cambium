@@ -464,7 +464,7 @@ async fn shared_operations_preserve_authorization_bytes_and_idempotent_effects()
     );
 
     backend.lose_next_response.store(true, Ordering::SeqCst);
-    let lost = json!({"repository_id": repo, "message": "lost response", "idempotency_key": "lost", "changes": [{"action": "put", "path": "lost", "contents": "once"}]});
+    let lost = json!({"repository_id": repo, "message": "lost response", "idempotency_key": "lost", "changes": [{"action": "put", "path": "lost", "contents": "once"}, {"action":"edit","path":"case","edits":[{"old":"lower","new":"lower!"}]}]});
     error(
         call(&app, token, "write_changeset", lost.clone()).await,
         "backend_unavailable",
@@ -480,6 +480,18 @@ async fn shared_operations_preserve_authorization_bytes_and_idempotent_effects()
         conflict.body["error"]["details"]["actual"],
         after["revision"]
     );
+
+    let edited = success(
+        call(
+            &app,
+            token,
+            "read_file",
+            json!({"repository_id":repo,"path":"case"}),
+        )
+        .await,
+    );
+    assert_eq!(edited["contents"], "lower!");
+    assert_eq!(edited["mode"], "100755");
 
     backend.block_next.store(true, Ordering::SeqCst);
     let blocked = json!({"repository_id": repo, "message": "disconnect", "idempotency_key": "disconnect", "changes": [{"action": "put", "path": "finished", "contents": "yes"}]});
@@ -687,6 +699,12 @@ async fn a_large_tree_warning_limit_preserves_the_applied_commit_and_replay() {
     let input = json!({"repository_id": repo["repository_id"], "message": "Large tree", "idempotency_key": "large", "changes": changes});
     let response = success(call(&app, &secret, "write_changeset", input.clone()).await);
     assert_eq!(response["path_collision_check_complete"], false);
+    assert_eq!(response["files_truncated"], true);
+    assert_eq!(response["files"].as_array().unwrap().len(), 100);
+    assert_eq!(
+        response["files"][99],
+        json!({"path":"file-000099","size":1})
+    );
     assert!(response["commit_id"].is_string());
     let replay = call(&app, &secret, "write_changeset", input).await;
     assert!(replay.replayed);

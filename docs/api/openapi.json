@@ -265,6 +265,40 @@
       "BranchId": {
         "type": "string"
       },
+      "ChangedFile": {
+        "oneOf": [
+          {
+            "required": [
+              "path"
+            ]
+          },
+          {
+            "required": [
+              "path_b64"
+            ]
+          }
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "path_b64": {
+            "contentEncoding": "base64",
+            "type": "string"
+          },
+          "previous_size": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "size": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "Claims": {
         "properties": {
           "model": {
@@ -719,6 +753,27 @@
         "required": [
           "disabled",
           "identity_id"
+        ],
+        "type": "object"
+      },
+      "Edit": {
+        "additionalProperties": false,
+        "properties": {
+          "new": {
+            "type": "string"
+          },
+          "old": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "replace_all": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "old",
+          "new"
         ],
         "type": "object"
       },
@@ -1464,6 +1519,45 @@
             },
             "required": [
               "action"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "path"
+                ]
+              },
+              {
+                "required": [
+                  "path_b64"
+                ]
+              }
+            ],
+            "properties": {
+              "action": {
+                "const": "edit",
+                "type": "string"
+              },
+              "edits": {
+                "items": {
+                  "$ref": "#/components/schemas/Edit"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "path": {
+                "type": "string"
+              },
+              "path_b64": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "edits"
             ],
             "type": "object"
           }
@@ -2541,6 +2635,16 @@
         "properties": {
           "commit_id": {
             "$ref": "#/components/schemas/ObjectId"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedFile"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "files_truncated": {
+            "type": "boolean"
           },
           "parent_commit_id": {
             "$ref": "#/components/schemas/ObjectId"
@@ -4083,7 +4187,7 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "summary": "Write file changes as one CAS-protected commit without a checkout.",
+        "summary": "Commit file changes without a checkout. Prefer edit for small changes to existing files.",
         "tags": [
           "content"
         ]

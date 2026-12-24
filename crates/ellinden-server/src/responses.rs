@@ -142,9 +142,27 @@ pub(crate) struct ChangesetBody {
     pub parent_commit_id: Option<ObjectId>,
     pub provenance_recorded: bool,
     pub path_collision_check_complete: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Vec<ChangedFile>", length(max = 100))]
+    pub files: Option<Vec<ChangedFile>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "bool")]
+    pub files_truncated: Option<bool>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schemars(schema_with = "warning_items")]
     pub warnings: Vec<Warning>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub(crate) struct ChangedFile {
+    #[serde(flatten)]
+    pub path: Path,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "usize")]
+    pub size: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "usize")]
+    pub previous_size: Option<usize>,
 }
 
 #[derive(Serialize, JsonSchema)]
